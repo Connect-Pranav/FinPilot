@@ -1,0 +1,8 @@
+# Never commit personal financial files
+finpilot-cibil-import.json
+*-import.json
+!tests/fixtures/*.json
+finpilot-backup-*.json
+.DS_Store
+node_modules/
+.wrangler/

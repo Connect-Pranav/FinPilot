@@ -1,0 +1,20 @@
+{
+ "format": "finpilot-import-v1",
+ "source": "synthetic test data",
+ "liabilities": [
+  {
+   "kind": "personalLoan",
+   "outstanding": 200000
+  },
+  {
+   "kind": "creditCard",
+   "outstanding": 50000,
+   "limit": 100000
+  },
+  {
+   "kind": "creditCard",
+   "outstanding": 30000,
+   "limit": 200000
+  }
+ ]
+}
