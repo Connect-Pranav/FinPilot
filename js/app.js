@@ -3,7 +3,7 @@ var unlocked = !S.settings.pinHash;
 
 function applyTheme() {
   var b = document.body, st = S.settings;
-  b.className = (st.texture ? 'texture ' : '') + (st.reduceMotion ? 'reduce ' : '') + (st.density === 'compact' ? 'compact ' : '') + (st.intensity === 'soft' ? 'soft' : st.intensity === 'vivid' ? 'vivid' : '');
+  b.className = (st.texture ? 'texture ' : '') + (st.reduceMotion ? 'reduce ' : '') + (st.density === 'compact' ? 'compact ' : '') + (st.intensity === 'soft' ? 'soft' : st.intensity === 'vivid' ? 'vivid' : '') + (st.displayFormat === 'full' ? ' fullfmt' : '');
 }
 function render() {
   applyTheme();
@@ -11,25 +11,29 @@ function render() {
   if (old) { nav.scroll[old.getAttribute('data-k')] = old.scrollTop; }
   snapshot(m);
   alertCount = alertsList(m).length;
+  FPBrain.mode = S.settings.displayFormat;
   if (!unlocked) { app.innerHTML = lockScreen(); return; }
   if (!S.profile.onboarded) { app.innerHTML = onboarding(); bindOnboarding(); return; }
   if (nav.push === 'investments') { body = screenInvest(m); }
   else if (nav.push === 'settings') { body = screenSettings(); }
+  else if (nav.push === 'reports') { body = screenReports(); }
+  else if (nav.push === 'insights') { body = screenInsights(m); }
+  else if (nav.push === 'events') { body = screenEvents(); }
   else if (nav.tab === 'home') { body = screenHome(m); }
   else if (nav.tab === 'money') { body = screenMoney(m); }
   else if (nav.tab === 'planner') { body = screenPlanner(m); }
   else if (nav.tab === 'purchases') { body = screenPurchases(m); }
-  else if (nav.tab === 'ai') { body = screenAI(); }
+  else if (nav.tab === 'brain') { body = screenBrain(m); }
   var fab = '';
   if (!nav.push) {
-    if (nav.tab === 'money') { fab = nav.seg.money === 'income' ? 'add-income' : nav.seg.money === 'assets' ? 'add-asset' : nav.seg.money === 'liabilities' ? 'add-liab' : 'add-expense'; }
+    if (nav.tab === 'money') { fab = nav.seg.money === 'income' ? 'add-income' : nav.seg.money === 'assets' ? 'add-asset' : nav.seg.money === 'liabilities' ? 'add-liab' : nav.seg.money === 'budgets' ? '' : 'add-expense'; }
     if (nav.tab === 'purchases' && nav.seg.purchases !== 'history') { fab = 'add-purchase'; }
     if (nav.tab === 'planner') { fab = nav.seg.planner === 'ideas' ? 'add-holiday' : 'add-trip'; }
   } else if (nav.push === 'investments') { fab = nav.seg.inv === 'sip' ? 'add-sip' : nav.seg.inv === 'goals' ? 'add-goal' : nav.seg.inv === 'portfolio' ? 'add-inv' : ''; }
   var sheetEl = sheetOpen;
   app.innerHTML = '<main class="screen' + (nav.push ? ' pushed' : '') + '" data-k="' + key + '">' + body + '</main>' +
     (fab ? '<button class="fab" data-act="' + fab + '" aria-label="Add">' + icon('plus', '#16131c', 26) + '</button>' : '') +
-    (nav.tab === 'ai' && !nav.push ? composer() : '') + (nav.push ? '' : tabbar());
+    (nav.tab === 'brain' && !nav.push ? composer() : '') + (nav.push ? '' : tabbar());
   if (sheetEl) { app.appendChild(sheetEl); }
   var sc = document.querySelector('.screen');
   if (sc && nav.scroll[key]) { sc.scrollTop = nav.scroll[key]; }
@@ -37,10 +41,12 @@ function render() {
   var onSeg = document.querySelector('.screen .seg button.on');
   if (onSeg && onSeg.parentNode.scrollWidth > onSeg.parentNode.clientWidth) { onSeg.parentNode.scrollLeft = onSeg.offsetLeft - 40; }
   if (fab && sc) { sc.style.paddingBottom = '96px'; }
+  revealAmounts(sc); if (sheetOpen) { revealAmounts(sheetOpen); }
+  notifyImportant(m);
   if (!storageOK) { toast('Storage unavailable — changes last until you close the app.'); storageOK = true; }
 }
 function tabbar() {
-  var t = [['home', 'Home', 'home'], ['money', 'Money', 'money'], ['planner', 'Planner', 'cal'], ['purchases', 'Purchase', 'bag'], ['ai', 'AI', 'spark']], h = '<nav class="tabbar" aria-label="Main">', i;
+  var t = [['home', 'Home', 'home'], ['money', 'Money', 'money'], ['brain', 'Brain', 'spark'], ['purchases', 'Purchases', 'bag'], ['planner', 'Planner', 'cal']], h = '<nav class="tabbar" aria-label="Main">', i;
   for (i = 0; i < t.length; i++) { h += '<button class="' + (nav.tab === t[i][0] ? 'on' : '') + '" data-act="tab" data-v="' + t[i][0] + '" aria-current="' + (nav.tab === t[i][0] ? 'page' : 'false') + '">' + icon(t[i][2]) + '<span>' + t[i][1] + '</span></button>'; }
   return h + '</nav>';
 }
@@ -62,7 +68,7 @@ function expenseForm(e) {
   openSheet(sheetForm(e.id ? 'Edit expense' : 'Add expense', 'expense',
     '<div class="fld2">' + fld('Amount (₹)', 'amount', rupees(e.amount), 'number', ' required autofocus') + sel('Category', 'category', EXP_CATS, e.category) + '</div>' +
     '<div class="fld2">' + fld('Date', 'date', e.date, 'date', ' required') + sel('Repeats', 'recurring', [['none', 'No'], ['monthly', 'Monthly']], e.recurring) + '</div>' +
-    fld('Note', 'note', e.note || '', 'text', ' placeholder="e.g. Rent, groceries"'), e.id, e.id ? 'del-expense' : null));
+    fld('Note', 'note', e.note || '', 'text', ' placeholder="e.g. Rent, groceries"') + chk('Subscription (e.g. Netflix, gym) — counted as a recurring subscription', 'subscription', e.subscription) + '<div class="note">Monthly items count as fixed bills and appear in Upcoming on the same day each month.</div>', e.id, e.id ? 'del-expense' : null));
 }
 function assetForm(a) {
   a = a || { type: 'Bank' };
@@ -76,7 +82,7 @@ function liabForm(l) {
     fld('Name', 'name', l.name || '', 'text', ' required') + '<div class="fld2">' + sel('Type', 'kind', LIAB_T, l.kind) + fld('Outstanding (₹)', 'outstanding', rupees(l.outstanding), 'number', ' required') + '</div>' +
     '<div class="fld2">' + fld('Interest % / yr', 'ratePct', l.ratePct || '', 'number') + fld('EMI / month (₹)', 'emi', rupees(l.emi), 'number') + '</div>' +
     '<div class="fld2">' + fld('Card limit (₹)', 'limit', rupees(l.limit), 'number') + fld('Original loan (₹)', 'principal', rupees(l.principal), 'number') + '</div>' +
-    '<div class="fld2">' + fld('Tenure (months)', 'tenureMonths', l.tenureMonths || '', 'number') + fld('Start date', 'startDate', l.startDate || '', 'date') + '</div>', l.id, l.id ? 'del-liab' : null));
+    '<div class="fld2">' + fld('Tenure (months)', 'tenureMonths', l.tenureMonths || '', 'number') + fld('Start date', 'startDate', l.startDate || '', 'date') + '</div>' + fld('EMI due day of month (1–28)', 'dueDay', l.dueDay || '', 'number', ' min="1" max="31" step="1"'), l.id, l.id ? 'del-liab' : null));
 }
 function liabDetail(l) {
   var h = '<h2>' + esc(l.name) + '</h2><div class="kv"><span>Outstanding</span><span>' + fmt(l.outstanding) + '</span></div>';
@@ -95,7 +101,7 @@ function liabDetail(l) {
       h += '<div class="kv"><span>Scheduled EMI (' + l.ratePct + '%, ' + l.tenureMonths + ' mo)</span><span>' + fmt(C.emi(l.principal, l.ratePct, l.tenureMonths)) + '</span></div>';
       h += '<div class="kv"><span>Interest paid so far (schedule)</span><span>' + fmt(C.interestPaid(l.principal, l.ratePct, l.tenureMonths, paid)) + '</span></div>';
       var rows = C.amortisation(l.principal, l.ratePct, l.tenureMonths), i, t = '<table class="amort"><tr><th>#</th><th>Interest</th><th>Principal</th><th>Balance</th></tr>';
-      for (i = 0; i < rows.length; i++) { t += '<tr' + (i + 1 === paid ? ' style="color:var(--mint)"' : '') + '><td>' + rows[i].n + '</td><td>' + fmt(rows[i].interest) + '</td><td>' + fmt(rows[i].principal) + '</td><td>' + fmt(rows[i].balance) + '</td></tr>'; }
+      for (i = 0; i < rows.length; i++) { t += '<tr' + (i + 1 === paid ? ' style="color:var(--mint)"' : '') + '><td>' + rows[i].n + '</td><td>' + fmtFull(rows[i].interest) + '</td><td>' + fmtFull(rows[i].principal) + '</td><td>' + fmtFull(rows[i].balance) + '</td></tr>'; }
       h += '<details style="margin-top:12px"><summary class="lbl" style="cursor:pointer;padding:8px 0">Amortisation schedule</summary>' + t + '</table></details>';
     }
   }
@@ -110,31 +116,6 @@ function liabDetail(l) {
     }
     f.addEventListener('input', go); go();
   });
-}
-function purchaseForm(p) {
-  p = p || { category: 'Electronics', priority: 'medium', status: 'wishlist' };
-  openSheet(sheetForm(p.id ? 'Edit purchase' : 'Add purchase', 'purchase',
-    fld('Product', 'name', p.name || '', 'text', ' required autofocus') + '<div class="fld2">' + sel('Category', 'category', PUR_CATS, p.category) + sel('Priority', 'priority', [['high', 'High'], ['medium', 'Medium'], ['low', 'Low']], p.priority) + '</div>' +
-    '<div class="fld2">' + fld('Estimated price (₹)', 'price', rupees(p.price), 'number', ' required') + fld('Actual price (₹)', 'actual', rupees(p.actual), 'number') + '</div>' +
-    '<div class="fld2">' + fld('Saved so far (₹)', 'saved', rupees(p.saved), 'number') + fld('Save per month (₹)', 'monthly', rupees(p.monthly), 'number') + '</div>' +
-    '<div class="fld2">' + fld('Desired date', 'date', p.date || '', 'date') + sel('Status', 'status', PUR_ST, p.status) + '</div>' +
-    fld('Link', 'url', p.url || '', 'url') + fld('Notes', 'notes', p.notes || ''), p.id, p.id ? 'del-purchase' : null));
-}
-function purchaseDetail(p) {
-  var m = metrics(), a = C.affordability(p, affCtx(m)), i, h = '<h2>' + esc(p.name) + '</h2>';
-  var prog = p.price ? Math.min((p.saved || 0) / p.price * 100, 100) : 0;
-  h += '<div class="row sb"><span class="big">' + fmt(p.actual || p.price) + '</span>' + purTag(p, a) + '</div><div style="margin:10px 0">' + bar(prog, 'var(--pink)') + '<div class="cap" style="margin-top:4px">' + fmt(p.saved || 0) + ' saved · ' + fmt(Math.max(p.price - (p.saved || 0), 0)) + ' to go</div></div>';
-  if (p.status !== 'purchased' && p.status !== 'cancelled') {
-    h += '<div class="card c-pink" style="margin-top:8px"><div class="row">' + icon('spark', '#EFC8DD') + '<b>' + a.label + '</b></div>';
-    for (i = 0; i < a.reasons.length; i++) { h += '<div class="lbl" style="margin-top:6px">' + esc(a.reasons[i]) + '</div>'; }
-    if (a.months && a.status !== 'now') { h += '<div class="lbl" style="margin-top:6px">Expected: <b style="color:var(--text)">' + monthLabel(C.addMonths(today(), a.months)) + '</b> at ' + fmt(a.monthly) + '/month' + (p.date && C.toISO(C.addMonths(today(), a.months)) > p.date ? ' — after your desired date of ' + fdate(p.date) : '') + '.</div>'; }
-    if (a.assumptions.length) { h += '<div class="note">Assumes: ' + esc(a.assumptions.join('; ')) + '.</div>'; }
-    h += '</div>';
-    h += '<form data-form="addsaved" data-id="' + p.id + '" class="row" style="margin-bottom:8px"><label class="fld grow" style="margin:0"><span class="sr">Add to savings</span><input name="amt" type="number" inputmode="decimal" placeholder="Add to savings (₹)" min="0" step="any"></label><button class="btn sm" style="min-height:44px">Add</button></form>';
-  }
-  h += (p.url ? '<a class="btn sec block" style="text-align:center;text-decoration:none;margin-bottom:8px" href="' + esc(p.url) + '" target="_blank" rel="noopener">Open link</a>' : '') +
-    '<div class="acts"><button class="btn sec" data-act="edit-purchase" data-id="' + p.id + '">Edit</button>' + (p.status !== 'purchased' ? '<button class="btn" data-act="bought" data-id="' + p.id + '">Mark purchased</button>' : '<button class="btn" data-act="close">Done</button>') + '</div>';
-  openSheet(h);
 }
 function investForm(v) {
   v = v || { type: 'Mutual fund' };
@@ -184,7 +165,7 @@ function leaveEntForm() {
 }
 function healthSheet() {
   var m = metrics(), h = '<h2>Financial Health ' + (m.health.score === null ? '' : m.health.score + '/100') + '</h2><div class="lbl" style="margin-bottom:10px">A simple, transparent score from five factors. Factors without data are skipped and the score is rescaled.</div>', i, f;
-  var vals = { 'Savings rate': pct(m.rate) + ' (full marks at 30%)', 'Emergency fund': (m.coverage === null ? '—' : m.coverage.toFixed(1) + ' months') + ' (full at 6)', 'EMI load': (m.inc ? pct(m.emi / m.inc * 100) : '—') + ' of income (full at ≤10%)', 'Card utilisation': pct(m.cardUtil) + ' (full at ≤30%)', 'Net worth': fmtC(m.nw) + ' vs annual income (full at ≥1×)' };
+  var vals = { 'Savings rate': pct(m.rate) + ' (full marks at 30%)', 'Emergency fund': (m.coverage === null ? '—' : m.coverage.toFixed(1) + ' months') + ' (full at 6)', 'EMI load': (m.inc ? pct(m.emi / m.inc * 100) : '—') + ' of income (full at ≤10%)', 'Card utilisation': pct(m.cardUtil) + ' (full at ≤30%)', 'Net worth': fmt(m.nw) + ' vs annual income (full at ≥1×)' };
   for (i = 0; i < m.health.factors.length; i++) {
     f = m.health.factors[i];
     h += '<div style="padding:8px 0;border-bottom:1px dashed var(--divider)"><div class="row sb"><b>' + f.label + '</b><span class="num">' + (f.score === null ? 'no data' : f.score + ' / ' + f.weight) + '</span></div><div class="cap">' + vals[f.label] + '</div>' + (f.score !== null ? '<div style="margin-top:6px">' + bar(f.score / f.weight * 100, 'var(--lav)') + '</div>' : '') + '</div>';
@@ -205,8 +186,9 @@ function screenSettings() {
     '<div class="li" data-act="prefs"><div class="grow"><div class="t">Financial preferences</div><div class="s">Savings target ' + st.savingsTarget + '% · expected return ' + st.expectedReturn + '% · weekend ' + (st.weekend.length === 2 ? 'Sat–Sun' : 'Sun only') + '</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
     '<div class="li" data-act="budgets"><div class="grow"><div class="t">Budgets</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
     '<div class="li" data-act="leave-ent"><div class="grow"><div class="t">Leave entitlement</div></div>' + icon('chev', '#868B94', 18) + '</div></div>';
+  h += '<div class="sec-t"><span>Display format</span></div><div class="list"><div class="toggle"><span>Amounts<div class="cap">' + (st.displayFormat === 'full' ? '₹12,50,000' : '₹12.5L · tap or long-press to see ₹12,50,000') + '</div></span><div class="seg" style="margin:0;flex:none"><button class="' + (st.displayFormat !== 'full' ? 'on' : '') + '" data-act="fmt" data-v="compact">Compact</button><button class="' + (st.displayFormat === 'full' ? 'on' : '') + '" data-act="fmt" data-v="full">Full</button></div></div></div>';
   h += '<div class="sec-t"><span>Dashboard</span></div><div class="list">';
-  var names = { health: 'Net worth & health', summary: 'Income / spend / surplus', cashflow: 'Cash flow chart', alerts: 'Needs attention', quick: 'Quick access' };
+  var names = { health: 'Net worth & health', overview: 'Financial overview', brain: 'Financial Brain insights', purchase: 'Purchase planner', events: 'Upcoming events', cashflow: 'Cash flow chart', quick: 'Quick access' };
   for (i = 0; i < st.dash.length; i++) {
     h += '<div class="toggle"><span class="grow">' + names[st.dash[i]] + '</span><button class="iconbtn" data-act="dash-up" data-v="' + i + '" aria-label="Move up"' + (i === 0 ? ' disabled style="opacity:.3"' : '') + '>' + icon('up', null, 18) + '</button>' + sw('dash-hide:' + st.dash[i], !st.dashHidden[st.dash[i]], 'Show ' + names[st.dash[i]]) + '</div>';
   }
@@ -216,15 +198,15 @@ function screenSettings() {
     '<div class="toggle"><span>Pastel intensity</span><div class="seg" style="margin:0;flex:none">' + ['soft', 'normal', 'vivid'].map(function (v) { return '<button class="' + (st.intensity === v ? 'on' : '') + '" data-act="intensity" data-v="' + v + '">' + v.charAt(0).toUpperCase() + v.slice(1) + '</button>'; }).join('') + '</div></div>' +
     '<div class="toggle"><span>Layout</span><div class="seg" style="margin:0;flex:none">' + ['comfortable', 'compact'].map(function (v) { return '<button class="' + (st.density === v ? 'on' : '') + '" data-act="density" data-v="' + v + '">' + v.charAt(0).toUpperCase() + v.slice(1) + '</button>'; }).join('') + '</div></div></div>';
   var nn = { budget: 'Budget thresholds', purchase: 'Upcoming purchases', sip: 'SIP reminders', goal: 'Goal contributions', leave: 'Leave reminders', review: 'Monthly review' }, k;
-  h += '<div class="sec-t"><span>Notifications</span><span class="cap">in-app</span></div><div class="list">';
+  h += '<div class="sec-t"><span>Notifications</span><span class="cap">only when something needs attention</span></div><div class="list"><div class="toggle"><span>Device notifications<div class="cap">Important alerts while FinPilot is open (iPhone: Home Screen app, iOS 16.4+)</div></span>' + sw('devnotify', st.deviceNotify, 'Device notifications') + '</div>';
   for (k in nn) { if (nn.hasOwnProperty(k)) { h += '<div class="toggle"><span>' + nn[k] + '</span>' + sw('notify:' + k, st.notify[k], nn[k]) + '</div>'; } }
   h += '</div><div class="sec-t"><span>Security & data</span></div><div class="list">' +
     '<div class="toggle"><span>App lock (PIN)</span>' + sw('pin', !!st.pinHash, 'App lock') + '</div>' +
     '<div class="li" data-act="import"><div class="grow"><div class="t">Import file</div><div class="s">FinPilot backup or CIBIL import (.json)</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
     '<div class="li" data-act="export"><div class="grow"><div class="t">Export backup</div><div class="s">Download all data as JSON</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
     '<div class="li" data-act="wipe"><div class="grow"><div class="t neg">Delete all data</div></div></div></div>' +
-    '<div class="sec-t"><span>Privacy</span></div><div class="card"><div class="lbl">All data stays in this browser on this device (local storage). Nothing is sent to a server, the assistant runs on-device, and there are no bank integrations. Clearing Safari website data deletes it — export a backup regularly.</div></div>' +
-    '<div class="card"><b>FinPilot</b> <span class="cap">web v1.0 · Pastel Rainbow Blackboard</span><div class="note">For information only — not investment, tax or legal advice. Projections are estimates.</div></div><input type="file" id="fileIn" accept=".json,application/json" style="display:none">';
+    '<div class="sec-t"><span>Privacy</span></div><div class="card"><div class="lbl">All data stays in this browser on this device (local storage). Nothing is sent to a server, the Financial Brain runs on-device, and there are no bank integrations — FinPilot never moves money, pays, invests or borrows. Clearing Safari website data deletes it — export a backup regularly.</div></div>' +
+    '<div class="card"><b>FinPilot</b> <span class="cap">web v2.0 · Financial Brain · Pastel Rainbow Blackboard</span><div class="note">For information only — not investment, tax or legal advice. Projections are estimates.</div></div><input type="file" id="fileIn" accept=".json,application/json" style="display:none">';
   return h;
 }
 function prefsForm() {
@@ -342,7 +324,11 @@ function num(v) { var n = parseFloat(v); return isNaN(n) ? null : n; }
 document.addEventListener('click', function (e) {
   var el = e.target, act = null;
   while (el && el !== document) { if (el.getAttribute && el.getAttribute('data-act')) { act = el.getAttribute('data-act'); break; } el = el.parentNode; }
-  if (!act) { return; }
+  if (!act) {
+    var amt = e.target && e.target.closest ? e.target.closest('.amt') : null;
+    if (amt) { toast(amt.textContent + ' = ' + amt.getAttribute('data-full')); }
+    return;
+  }
   var id = el.getAttribute('data-id'), v = el.getAttribute('data-v'), i;
   if (act === 'close') { closeSheet(); return; }
   if (act === 'tab') { nav.tab = v; nav.push = null; closeSheet(); render(); document.querySelector('.screen').scrollTop = 0; return; }
@@ -354,8 +340,15 @@ document.addEventListener('click', function (e) {
     var g = act.slice(3);
     if (g === 'planner') { nav.tab = 'planner'; } else if (g === 'purchases') { nav.tab = 'purchases'; nav.seg.purchases = 'wishlist'; }
     else if (g === 'inv') { nav.push = 'investments'; nav.seg.inv = 'portfolio'; } else if (g === 'goals') { nav.push = 'investments'; nav.seg.inv = 'goals'; } else if (g === 'sip') { nav.push = 'investments'; nav.seg.inv = 'sip'; }
-    else { nav.tab = 'money'; nav.seg.money = g === 'liab' ? 'liabilities' : g === 'assets' ? 'assets' : g === 'exp' ? 'expenses' : 'overview'; }
-    render(); return;
+    else if (g === 'reports' || g === 'insights' || g === 'events') { nav.push = g; }
+    else { nav.tab = 'money'; nav.seg.money = g === 'liab' ? 'liabilities' : g === 'assets' ? 'assets' : g === 'exp' ? 'expenses' : g === 'budgets' ? 'budgets' : 'overview'; }
+    render(); var scx = document.querySelector('.screen'); if (scx) { scx.scrollTop = 0; } return;
+  }
+  if (act.indexOf('brain:') === 0) { closeSheet(); nav.tab = 'brain'; nav.push = null; ask(act.slice(6)); return; }
+  if (act.indexOf('brain-add:') === 0) {
+    var bd = JSON.parse(decodeURIComponent(act.slice(10)));
+    S.purchases.push({ id: uid(), name: bd.name.charAt(0).toUpperCase() + bd.name.slice(1), category: 'Other', priority: bd.priority, price: bd.price, saved: 0, desired: bd.month, status: 'wishlist' });
+    save(); render(); toast('Added to Purchase Planner'); return;
   }
   if (act.indexOf('pur:') === 0) { closeSheet(); var pp = byId(S.purchases, act.slice(4)); if (pp) { if (nav.tab !== 'purchases') { nav.tab = 'purchases'; nav.push = null; render(); } purchaseDetail(pp); } return; }
   switch (act) {
@@ -404,7 +397,21 @@ document.addEventListener('click', function (e) {
     case 'del-sip': if (confirmDel('SIP')) { removeId(S.sips, id); save(); closeSheet(); render(); } break;
     case 'del-goal': if (confirmDel('goal')) { removeId(S.goals, id); save(); closeSheet(); render(); } break;
     case 'ask': ask(v); break;
-    case 'clear-chat': S.chat = []; save(); render(); break;
+    case 'voice': startVoice(); break;
+    case 'brain-new': S.brain.active = null; save(true); render(); break;
+    case 'brain-history': historySheet(); break;
+    case 'brain-open': S.brain.active = v; save(true); closeSheet(); render(); break;
+    case 'brain-clear': S.brain = { threads: [], active: null }; save(true); closeSheet(); render(); break;
+    case 'dismiss': S.insightState.dismissed[v] = Date.now(); save(true); render(); break;
+    case 'undismiss': S.insightState.dismissed = {}; save(true); render(); break;
+    case 'repnav': nav.repMonth = C.addMonths(nav.repMonth, +v); render(); break;
+    case 'cancel-pur': var cp = byId(S.purchases, id); cp.status = 'cancelled'; save(); closeSheet(); render(); toast('Plan cancelled — moved to History'); break;
+    case 'fmt': S.settings.displayFormat = v; save(true); render(); break;
+    case 'devnotify':
+      if (S.settings.deviceNotify) { S.settings.deviceNotify = false; save(true); render(); break; }
+      if (!window.Notification) { toast('This browser can’t show notifications. On iPhone, add FinPilot to the Home Screen first.'); break; }
+      Notification.requestPermission().then(function (p) { S.settings.deviceNotify = p === 'granted'; save(true); render(); toast(p === 'granted' ? 'Important alerts will notify you' : 'Permission not granted'); });
+      break;
     case 'profile': profileForm(); break;
     case 'prefs': prefsForm(); break;
     case 'intensity': S.settings.intensity = v; save(); render(); break;
@@ -437,11 +444,11 @@ document.addEventListener('submit', function (e) {
   try {
     switch (name) {
       case 'income': upsert(S.income, { name: v.name.trim(), amount: need(toPaise(v.amount), 'amount'), source: v.source, frequency: v.frequency, date: v.date || C.toISO(today()), notes: v.notes }); break;
-      case 'expense': upsert(S.expenses, { amount: need(toPaise(v.amount), 'amount'), category: v.category, date: v.date, recurring: v.recurring, note: v.note.trim() }); break;
+      case 'expense': upsert(S.expenses, { amount: need(toPaise(v.amount), 'amount'), category: v.category, date: v.date, recurring: v.subscription ? 'monthly' : v.recurring, subscription: !!v.subscription, note: v.note.trim() }); break;
       case 'asset': upsert(S.assets, { name: v.name.trim(), type: v.type, value: need(toPaise(v.value), 'value'), emergency: v.emergency }); break;
-      case 'liab': upsert(S.liabilities, { name: v.name.trim(), kind: v.kind, outstanding: need(toPaise(v.outstanding), 'amount'), ratePct: num(v.ratePct), emi: toPaise(v.emi), limit: toPaise(v.limit), principal: toPaise(v.principal), tenureMonths: num(v.tenureMonths), startDate: v.startDate || null }); break;
-      case 'purchase': upsert(S.purchases, { name: v.name.trim(), category: v.category, priority: v.priority, price: need(toPaise(v.price), 'price'), actual: toPaise(v.actual), saved: toPaise(v.saved) || 0, monthly: toPaise(v.monthly), date: v.date || null, status: v.status, url: v.url.trim(), notes: v.notes }); break;
-      case 'addsaved': rec = byId(S.purchases, id); rec.saved = (rec.saved || 0) + need(toPaise(v.amt), 'amount'); if (rec.saved >= rec.price && rec.status !== 'purchased') { rec.status = 'ready'; } save(); render(); purchaseDetail(rec); toast('Savings updated'); return;
+      case 'liab': upsert(S.liabilities, { name: v.name.trim(), kind: v.kind, outstanding: need(toPaise(v.outstanding), 'amount'), ratePct: num(v.ratePct), emi: toPaise(v.emi), limit: toPaise(v.limit), principal: toPaise(v.principal), tenureMonths: num(v.tenureMonths), startDate: v.startDate || null, dueDay: num(v.dueDay) ? Math.min(Math.max(Math.round(num(v.dueDay)), 1), 31) : null }); break;
+      case 'purchase': upsert(S.purchases, { name: v.name.trim(), category: v.category || 'Other', priority: v.priority, price: need(toPaise(v.price), 'amount'), actual: null, saved: toPaise(v.saved) || 0, desired: v.desired || null, date: null, status: v.status || 'wishlist', url: (v.url || '').trim(), notes: v.notes }); toast('Plan updated — dates recalculated'); break;
+      case 'addsaved': rec = byId(S.purchases, id); rec.saved = (rec.saved || 0) + need(toPaise(v.amt), 'amount'); if (rec.saved >= (rec.actual || rec.price) && rec.status !== 'purchased') { rec.status = 'ready'; } save(); render(); purchaseDetail(rec); toast('Savings updated'); return;
       case 'inv': upsert(S.investments, { name: v.name.trim(), type: v.type, invested: need(toPaise(v.invested), 'amount'), current: need(toPaise(v.current), 'value') }); break;
       case 'sip': upsert(S.sips, { name: v.name.trim(), amount: need(toPaise(v.amount), 'amount'), startDate: v.startDate || C.toISO(today()), ratePct: num(v.ratePct) || 0, goalId: v.goalId || null, frequency: 'monthly' }); break;
       case 'goal': upsert(S.goals, { name: v.name.trim(), target: need(toPaise(v.target), 'target'), current: toPaise(v.current) || 0, targetDate: v.targetDate || null, monthly: toPaise(v.monthly) || 0, priority: v.priority, ratePct: num(v.ratePct) || 0 }); break;
@@ -456,7 +463,7 @@ document.addEventListener('submit', function (e) {
       case 'trip':
         if (v.end < v.start) { toast('End date is before start'); return; }
         S.trips.push({ id: uid(), name: v.name.trim(), start: v.start, end: v.end, budget: toPaise(v.budget) });
-        if (v.toPurchase && toPaise(v.budget)) { S.purchases.push({ id: uid(), name: 'Trip – ' + v.name.trim(), category: 'Travel', priority: 'medium', price: toPaise(v.budget), saved: 0, date: v.start, status: 'saving' }); }
+        if (v.toPurchase && toPaise(v.budget)) { S.purchases.push({ id: uid(), name: 'Trip – ' + v.name.trim(), category: 'Travel', priority: 'lifestyle', price: toPaise(v.budget), saved: 0, desired: v.start.slice(0, 7), status: 'saving' }); }
         break;
       case 'leaveent': S.leaveEnt = { year: today().getFullYear() }; for (i = 0; i < LEAVE_T.length; i++) { S.leaveEnt[LEAVE_T[i][0]] = Math.max(Math.round(num(v[LEAVE_T[i][0]]) || 0), 0); } break;
       case 'prefs': S.settings.savingsTarget = num(v.savingsTarget) || 30; S.settings.expectedReturn = num(v.expectedReturn) === null ? 10 : num(v.expectedReturn); S.settings.weekend = v.weekend === '0' ? [0] : [0, 6]; break;

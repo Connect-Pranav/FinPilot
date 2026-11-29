@@ -339,6 +339,122 @@ var FPCalc = (function () {
     return out;
   }
 
+
+  /* ---------- cash-flow capacity ---------- */
+  // ctx: {income, fixed, variableSpent, emi, commitments, reserveGap, essentialMonthly}
+  // Safe to spend this month = income − fixed bills − EMIs − goal/SIP commitments − variable already spent − reserve top-up.
+  function safeToSpend(ctx) {
+    if (!(ctx.income > 0)) { return null; }
+    var top = ctx.reserveGap > 0 ? Math.ceil(ctx.reserveGap / 12) : 0;
+    var v = ctx.income - ctx.fixed - ctx.emi - ctx.commitments - ctx.variableSpent - top;
+    return { amount: v, reserveTopUp: top };
+  }
+  function debtToIncome(emiAmt, incomeAmt) { return incomeAmt > 0 ? emiAmt / incomeAmt * 100 : null; }
+  function disposableIncome(incomeAmt, fixedAmt, emiAmt) { return incomeAmt - fixedAmt - emiAmt; }
+  // Balances after n months assuming today's pattern: spendable cash grows by (surplus − commitments); goal/SIP pots by commitments.
+  function projectCash(liquid, surplus, commitments, months) {
+    var out = [], k, free = surplus - commitments;
+    for (k = 0; k <= months; k++) { out.push({ month: k, spendable: liquid + free * k, committed: Math.max(commitments, 0) * k }); }
+    return out;
+  }
+
+  /* ---------- loan prepayment ---------- */
+  function prepayment(outstanding, annualRatePct, emiAmt, extraMonthly, lumpSum) {
+    var bal = Math.max(outstanding - (lumpSum || 0), 0);
+    var n0 = remainingTenure(outstanding, annualRatePct, emiAmt);
+    var n1 = remainingTenure(bal, annualRatePct, emiAmt + (extraMonthly || 0));
+    if (n0 === null || n1 === null) { return null; }
+    function totalInterest(b, pay, n) { // simulate exactly
+      var r = annualRatePct / 1200, i, t = 0, interest;
+      for (i = 0; i < n && b > 0; i++) { interest = Math.round(b * r); t += interest; b = Math.max(b + interest - pay, 0); }
+      return t;
+    }
+    var i0 = totalInterest(outstanding, emiAmt, n0), i1 = totalInterest(bal, emiAmt + (extraMonthly || 0), n1);
+    return { monthsBefore: n0, monthsAfter: n1, monthsSaved: n0 - n1, interestBefore: i0, interestAfter: i1, interestSaved: i0 - i1 };
+  }
+
+  /* ---------- purchase scheduler ---------- */
+  var PRIORITY_RANK = { essential: 0, important: 1, lifestyle: 2 };
+  function normPriority(p) { return p === 'high' ? 'essential' : p === 'low' ? 'lifestyle' : p === 'medium' ? 'important' : (PRIORITY_RANK[p] !== undefined ? p : 'important'); }
+  // months from the start of `start`'s month to the start of the 'YYYY-MM' month
+  function monthIndex(start, ym) {
+    if (!ym) { return null; }
+    var y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1;
+    return (y - start.getFullYear()) * 12 + (m - start.getMonth());
+  }
+  function timingFor(m, leftoverAfter, essentialMonthly) {
+    if (m === null) { return 'avoid'; }
+    if (m === 0) { return leftoverAfter >= essentialMonthly ? 'buy_now' : 'this_month'; }
+    if (m === 1) { return 'next_month'; }
+    if (m <= 3) { return 'save_3'; }
+    if (m <= 6) { return 'save_6'; }
+    if (m <= 24) { return 'postpone'; }
+    return 'avoid';
+  }
+  var TIMING_LABEL = { buy_now: 'Buy now', this_month: 'Buy this month', next_month: 'Buy next month', save_3: 'Save for 3 months', save_6: 'Save for 6 months', postpone: 'Postpone', avoid: 'Avoid for now', incomplete: 'Need more data' };
+
+  // items: [{id, name, price, saved, priority, desired:'YYYY-MM'|null, created}]
+  // ctx: {income, surplus, commitments, liquid, emergencyFund, essentialMonthly, cardOutstanding, creditUtil}
+  // Rules: goal/SIP commitments and the emergency fund are never used; if the reserve is below
+  // `reserveMonths` of essential outflow, half of the monthly free cash tops it up first;
+  // purchases are funded one at a time in priority order (Essential → Important → Lifestyle), then desired date.
+  function planPurchases(items, ctx, start, opts) {
+    opts = opts || {};
+    var reserveMonths = opts.reserveMonths || 3, horizon = opts.horizon || 36, i, m;
+    var res = { plans: {}, order: [], monthlyFree: 0, reserveGap: 0, fundNow: 0, missing: [] };
+    if (!(ctx.income > 0)) { res.missing.push('monthly income'); }
+    if (!(ctx.essentialMonthly > 0)) { res.missing.push('essential expenses or EMIs'); }
+    var free = Math.max(ctx.surplus - ctx.commitments, 0);
+    var gap = Math.max(ctx.essentialMonthly * reserveMonths - ctx.emergencyFund, 0);
+    var fund = ctx.liquid, fromLiquid = Math.min(fund, gap);
+    fund -= fromLiquid; gap -= fromLiquid;
+    res.monthlyFree = free; res.reserveGap = gap; res.fundNow = fund;
+    var list = items.slice().sort(function (a, b) {
+      var pa = PRIORITY_RANK[normPriority(a.priority)], pb = PRIORITY_RANK[normPriority(b.priority)];
+      if (pa !== pb) { return pa - pb; }
+      if ((a.desired || '9999') !== (b.desired || '9999')) { return (a.desired || '9999') < (b.desired || '9999') ? -1 : 1; }
+      return (a.created || '') < (b.created || '') ? -1 : 1;
+    });
+    // month-by-month fund levels and reserve top-ups
+    var levels = [fund], g = gap, f = fund, toRes;
+    for (m = 1; m <= horizon; m++) { toRes = g > 0 ? Math.min(Math.round(free / 2), g) : 0; g -= toRes; f += free - toRes; levels.push(f); }
+    var spentBefore = 0, revolving = ctx.cardOutstanding > 0 && ctx.creditUtil !== null && ctx.creditUtil >= 30;
+    for (i = 0; i < list.length; i++) {
+      var it = list[i], need = Math.max((it.price || 0) - (it.saved || 0), 0), cum = spentBefore + need, rec = null;
+      for (m = 0; m <= horizon; m++) { if (levels[m] >= cum) { rec = m; break; } }
+      var d = monthIndex(start, it.desired), pri = normPriority(it.priority);
+      var leftover = rec === null ? null : levels[rec] - cum;
+      var timing = res.missing.length ? 'incomplete' : timingFor(rec, leftover, ctx.essentialMonthly);
+      var reasons = [];
+      if (timing === 'incomplete') { reasons.push('Add ' + res.missing.join(' and ') + ' to calculate a date.'); }
+      else if (rec === null) { reasons.push('At the current surplus this cannot be funded within ' + horizon + ' months.'); }
+      else if (rec === 0) { reasons.push('Your spendable cash already covers it while keeping the emergency reserve and commitments intact.'); }
+      else { reasons.push('Purchase fund reaches the required amount in ' + rec + ' month' + (rec === 1 ? '' : 's') + ' at the current surplus.'); }
+      if (i > 0 && spentBefore > 0) { reasons.push('Higher-priority purchases ahead of it are funded first.'); }
+      if (gap > 0) { reasons.push('Half of free cash goes to the emergency reserve until it covers ' + reserveMonths + ' months.'); }
+      if (revolving && pri === 'lifestyle' && timing !== 'incomplete') {
+        if (rec === null || rec > 6) { timing = 'avoid'; } else if (timing === 'buy_now' || timing === 'this_month' || timing === 'next_month') { timing = 'postpone'; }
+        reasons.push('Credit cards are ' + Math.round(ctx.creditUtil) + '% utilised; clearing them first saves more than this purchase is worth.');
+      }
+      var monthsToDesired = d === null ? null : Math.max(d, 0);
+      var reqMonthly = d === null ? null : (cum - fund <= 0 ? 0 : Math.ceil((cum - fund) / Math.max(monthsToDesired, 1)));
+      var availAtDesired = d === null ? null : levels[Math.min(Math.max(d, 0), horizon)] - spentBefore;
+      res.plans[it.id] = {
+        id: it.id, name: it.name, priority: pri, need: need, recommendedMonth: rec, desiredMonth: d,
+        timing: timing, label: TIMING_LABEL[timing], reasons: reasons,
+        affordableToday: rec === 0 && timing !== 'incomplete',
+        byDesired: d === null ? null : (rec !== null && rec <= Math.max(d, 0)),
+        leftoverAfter: leftover, requiredMonthly: reqMonthly, monthlyAvailable: free,
+        shortfallAtDesired: d === null ? null : Math.max(need - Math.max(availAtDesired, 0), 0),
+        affordableAtDesired: d === null ? null : Math.max(Math.min(availAtDesired, need), 0),
+        emergencyHit: d === null ? null : Math.max(need - Math.max(availAtDesired, 0), 0) > 0
+      };
+      res.order.push(it.id);
+      spentBefore = cum;
+    }
+    return res;
+  }
+
   /* ---------- amount parsing for the assistant ---------- */
   function parseAmount(text) {
     var m = String(text).toLowerCase().replace(/,/g, '').match(/(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?)\s*(lakhs?|lacs?|l\b|crores?|cr\b|k\b|thousand)?/);
@@ -359,7 +475,9 @@ var FPCalc = (function () {
     outstandingAfter: outstandingAfter, interestPaid: interestPaid, remainingTenure: remainingTenure,
     sipFutureValue: sipFutureValue, lumpSumFutureValue: lumpSumFutureValue, cagr: cagr, absoluteReturn: absoluteReturn,
     xirr: xirr, requiredMonthly: requiredMonthly, monthsToTarget: monthsToTarget, goalProjection: goalProjection,
-    healthScore: healthScore, affordability: affordability, longWeekends: longWeekends, parseAmount: parseAmount
+    healthScore: healthScore, affordability: affordability, safeToSpend: safeToSpend, debtToIncome: debtToIncome,
+    disposableIncome: disposableIncome, projectCash: projectCash, prepayment: prepayment, planPurchases: planPurchases,
+    normPriority: normPriority, monthIndex: monthIndex, TIMING_LABEL: TIMING_LABEL, longWeekends: longWeekends, parseAmount: parseAmount
   };
 })();
 if (typeof module !== 'undefined') { module.exports = FPCalc; }
