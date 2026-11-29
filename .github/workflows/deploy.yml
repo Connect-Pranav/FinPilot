@@ -24,6 +24,7 @@ jobs:
           node tests/format.test.js
           node tests/calc.test.js
           node tests/brain.test.js
+          node tests/cibil.test.js
       - name: Publish public/ to gh-pages (GitHub Pages + Cloudflare Pages source)
         uses: peaceiris/actions-gh-pages@v4
         with:

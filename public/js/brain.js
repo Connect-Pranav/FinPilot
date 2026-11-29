@@ -176,6 +176,15 @@ var FPBrain = (function () {
     // structural risks
     if (D.cardUtil !== null && D.cardUtil >= 30) { add({ id: 'cards', cadence: 'Weekly', level: 'important', title: 'Credit cards ' + F.pct(D.cardUtil) + ' utilised', detail: m$(D.cardOut) + ' outstanding on ' + m$(D.cardLimit) + ' limits. Card interest is typically 36–48% a year.', evidence: ['Utilisation = card balances ÷ card limits'], act: 'go-liab', confidence: 'High' }); }
     if (D.coverage !== null && D.coverage < 3) { add({ id: 'ef', cadence: 'Weekly', level: 'important', title: 'Emergency fund covers ' + D.coverage.toFixed(1) + ' months', detail: 'Target 6 months = ' + m$(D.reserveTarget6) + '; gap ' + m$(D.reserveGap) + '.', evidence: ['Coverage = emergency fund ÷ (essential spending + EMIs)'], act: 'go-assets', confidence: 'High' }); }
+    // CREDIT REPORT (from an uploaded CIBIL PDF)
+    var CB = typeof FPCibil !== 'undefined' ? FPCibil : null;
+    if (CB && S.credit) {
+      var ca = CB.analyse(S.credit, now), sett = ca.negative.filter(function (a) { return /settled|written/i.test(a.status) || (a.writtenOff || 0) > 0; });
+      if (sett.length) { add({ id: 'credit-settled', cadence: 'Weekly', level: 'important', title: sett.length + ' settled account on your credit report', detail: sett[0].lender + ' ··' + sett[0].last4 + ' shows “' + sett[0].status + '”. Lenders often decline applications over this — see the fix in Credit Health.', evidence: ['From your CIBIL report dated ' + (S.credit.reportDate || '—')], act: 'go-credit', confidence: 'High' }); }
+      if (ca.enq6 > 2) { add({ id: 'credit-enq', cadence: 'Weekly', level: 'watch', title: ca.enq6 + ' credit applications in 6 months', detail: 'Pause new card or loan applications for 6 months to let your score recover.', evidence: ['Hard enquiries listed in your CIBIL report'], act: 'go-credit', confidence: 'High' }); }
+      var rAge = S.credit.reportDate ? C.monthsBetween(C.parseISO(S.credit.reportDate), now) : null;
+      if (rAge !== null && rAge >= 3) { add({ id: 'credit-old', cadence: 'Monthly', level: 'info', title: 'Credit report is ' + rAge + ' months old', detail: 'Download a fresh CIBIL report and upload it to update balances and your score.', evidence: [], act: 'go-credit', confidence: 'High' }); }
+    }
     // MONTHLY (first 7 days of month or on demand)
     out.push({ id: 'monthly-' + C.monthKey(now), cadence: 'Monthly', level: 'info', title: 'Monthly report ready', detail: 'Income vs spending, savings rate, debt position, net-worth movement and budget performance.', evidence: [], act: 'go-reports', confidence: conf });
     var rank = { important: 0, watch: 1, info: 2 };
@@ -412,6 +421,19 @@ var FPBrain = (function () {
         section('Your data', ['Surplus ' + m$(D.surplus) + ' · safe to spend ' + (D.safe ? m$(D.safe.amount) : '—')]),
         section('Risks', D.missing.length ? ['Missing: ' + D.missing.join(', ')] : ['None beyond the flags above']),
         section('Next step', ['Open Insights for the evidence behind each item.'])], confidence: D.confidence, ctx: { topic: 'priorities' }, actions: [{ label: 'Open Insights', act: 'go-insights' }] };
+    }
+    if (/(credit|cibil) ?score|improve (my )?(credit|score)|cibil|credit report|credit health/.test(t)) {
+      var CBx = typeof FPCibil !== 'undefined' ? FPCibil : null;
+      if (!S.credit || !CBx) { return { sections: [section('Recommendation', ['Upload your CIBIL report PDF in Credit Health and I\u2019ll analyse it.']), section('Next step', ['Money → Debt & EMIs → Credit Health → Upload CIBIL PDF'])], confidence: 'Low', ctx: {}, actions: [{ label: 'Open Credit Health', act: 'go-credit' }] }; }
+      var an = CBx.analyse(S.credit, now);
+      return { sections: [
+        section('Recommendation', ['Score ' + S.credit.score + ' (' + (S.credit.band || '') + '). Biggest levers: ' + an.actions.slice(0, 2).map(function (x) { return x.title; }).join('; then ') + '.']),
+        section('What\u2019s driving it', an.factors.map(function (f) { return f.name + ': ' + f.detail; })),
+        section('How it was calculated', ['Card utilisation = card balances ÷ card limits = ' + Math.round(an.util) + '%', 'To reach 30%: pay ' + m$(an.toThirty * 100) + ' across cards', 'Enquiries counted from the report\u2019s enquiry list']),
+        section('Risks', ['Score models aren\u2019t public; these are the factors bureaus say matter most, not a guaranteed number of points.']),
+        section('Alternatives', ['If cash is short, a lower-rate personal loan to clear card balances drops utilisation — but only if you then stop using the cards heavily.']),
+        section('Next step', ['Open Credit Health for the full action plan.'])
+      ], confidence: 'High', ctx: { topic: 'credit' }, actions: [{ label: 'Open Credit Health', act: 'go-credit' }] };
     }
     if (/good (financial )?decision|is this (wise|smart)/.test(t)) {
       return { sections: [section('Tell me the decision', ['Which purchase or change? e.g. “Is buying a ₹1.2 lakh phone in January a good decision?”'])], confidence: D.confidence, ctx: c };

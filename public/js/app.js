@@ -19,6 +19,7 @@ function render() {
   else if (nav.push === 'reports') { body = screenReports(); }
   else if (nav.push === 'insights') { body = screenInsights(m); }
   else if (nav.push === 'events') { body = screenEvents(); }
+  else if (nav.push === 'credit') { body = screenCredit(); }
   else if (nav.tab === 'home') { body = screenHome(m); }
   else if (nav.tab === 'money') { body = screenMoney(m); }
   else if (nav.tab === 'planner') { body = screenPlanner(m); }
@@ -202,11 +203,11 @@ function screenSettings() {
   for (k in nn) { if (nn.hasOwnProperty(k)) { h += '<div class="toggle"><span>' + nn[k] + '</span>' + sw('notify:' + k, st.notify[k], nn[k]) + '</div>'; } }
   h += '</div><div class="sec-t"><span>Security & data</span></div><div class="list">' +
     '<div class="toggle"><span>App lock (PIN)</span>' + sw('pin', !!st.pinHash, 'App lock') + '</div>' +
-    '<div class="li" data-act="import"><div class="grow"><div class="t">Import file</div><div class="s">FinPilot backup or CIBIL import (.json)</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
+    '<div class="li" data-act="import"><div class="grow"><div class="t">Import CIBIL report or backup</div><div class="s">CIBIL PDF (read on this phone) or FinPilot backup (.json)</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
     '<div class="li" data-act="export"><div class="grow"><div class="t">Export backup</div><div class="s">Download all data as JSON</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
     '<div class="li" data-act="wipe"><div class="grow"><div class="t neg">Delete all data</div></div></div></div>' +
     '<div class="sec-t"><span>Privacy</span></div><div class="card"><div class="lbl">All data stays in this browser on this device (local storage). Nothing is sent to a server, the Financial Brain runs on-device, and there are no bank integrations — FinPilot never moves money, pays, invests or borrows. Clearing Safari website data deletes it — export a backup regularly.</div></div>' +
-    '<div class="card"><b>FinPilot</b> <span class="cap">web v2.0 · Financial Brain · Pastel Rainbow Blackboard</span><div class="note">For information only — not investment, tax or legal advice. Projections are estimates.</div></div><input type="file" id="fileIn" accept=".json,application/json" style="display:none">';
+    '<div class="card"><b>FinPilot</b> <span class="cap">web v2.0 · Financial Brain · Pastel Rainbow Blackboard</span><div class="note">For information only — not investment, tax or legal advice. Projections are estimates.</div></div><input type="file" id="fileIn" accept=".pdf,application/pdf,.json,application/json" style="display:none">';
   return h;
 }
 function prefsForm() {
@@ -253,6 +254,7 @@ function pickFile() {
   inp.value = '';
   inp.onchange = function () {
     var f = inp.files[0]; if (!f) { return; }
+    if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') { importCibilPdf(f); return; }
     var r = new FileReader();
     r.onload = function () {
       var msg = null;
@@ -285,7 +287,7 @@ function onboarding() {
   if (s === 3) { h += '<h1>Monthly expenses</h1><p class="sub">Rough numbers are fine. Don’t include loan EMIs — those come from your liabilities.</p><div class="fld2">' + fld('Housing / rent (₹)', 'Housing', d.Housing, 'number') + fld('Food & groceries (₹)', 'Food', d.Food, 'number') + '</div><div class="fld2">' + fld('Transport (₹)', 'Transport', d.Transport, 'number') + fld('Utilities & bills (₹)', 'Utilities', d.Utilities, 'number') + '</div><div class="fld2">' + fld('Insurance (₹)', 'Insurance', d.Insurance, 'number') + fld('Everything else (₹)', 'Other', d.Other, 'number') + '</div>'; }
   if (s === 4) {
     h += '<h1>Assets & liabilities</h1><p class="sub">Optional — add more anytime.</p><div class="fld2">' + fld('Bank balance (₹)', 'bank', d.bank, 'number') + fld('Emergency fund (₹)', 'efund', d.efund, 'number') + '</div>' + fld('Investments current value (₹)', 'invest', d.invest, 'number') +
-      '<div class="card c-peach"><b>Import credit report</b><div class="lbl" style="margin:4px 0 10px">Load your <i>finpilot-cibil-import.json</i> to add your loans and credit cards.</div><button type="button" class="btn sm sec" data-act="ob-import">Choose file</button><div class="cap" style="margin-top:6px">' + S.liabilities.length + ' liabilities loaded</div></div><input type="file" id="obFile" accept=".json,application/json" style="display:none">';
+      '<div class="card c-peach"><b>Import credit report</b><div class="lbl" style="margin:4px 0 10px">Upload your <b>CIBIL report PDF</b> (from cibil.com) — FinPilot reads it on this phone and adds your loans, cards and score. Nothing is uploaded.</div><button type="button" class="btn sm sec" data-act="ob-import">Choose PDF</button><div class="cap" style="margin-top:6px">' + S.liabilities.length + ' liabilities loaded' + (S.profile.creditScore ? ' · CIBIL ' + S.profile.creditScore : '') + '</div></div><input type="file" id="obFile" accept=".pdf,application/pdf,.json,application/json" style="display:none">';
   }
   if (s === 5) {
     h += '<h1>Goals</h1><p class="sub">Pick any and set a target. Optional.</p><div class="gchips">';
@@ -340,7 +342,7 @@ document.addEventListener('click', function (e) {
     var g = act.slice(3);
     if (g === 'planner') { nav.tab = 'planner'; } else if (g === 'purchases') { nav.tab = 'purchases'; nav.seg.purchases = 'wishlist'; }
     else if (g === 'inv') { nav.push = 'investments'; nav.seg.inv = 'portfolio'; } else if (g === 'goals') { nav.push = 'investments'; nav.seg.inv = 'goals'; } else if (g === 'sip') { nav.push = 'investments'; nav.seg.inv = 'sip'; }
-    else if (g === 'reports' || g === 'insights' || g === 'events') { nav.push = g; }
+    else if (g === 'reports' || g === 'insights' || g === 'events' || g === 'credit') { nav.push = g; }
     else { nav.tab = 'money'; nav.seg.money = g === 'liab' ? 'liabilities' : g === 'assets' ? 'assets' : g === 'exp' ? 'expenses' : g === 'budgets' ? 'budgets' : 'overview'; }
     render(); var scx = document.querySelector('.screen'); if (scx) { scx.scrollTop = 0; } return;
   }
@@ -398,6 +400,7 @@ document.addEventListener('click', function (e) {
     case 'del-goal': if (confirmDel('goal')) { removeId(S.goals, id); save(); closeSheet(); render(); } break;
     case 'ask': ask(v); break;
     case 'voice': startVoice(); break;
+    case 'cibil-apply': if (reviewRep) { applyCibil(reviewRep); } break;
     case 'brain-new': S.brain.active = null; save(true); render(); break;
     case 'brain-history': historySheet(); break;
     case 'brain-open': S.brain.active = v; save(true); closeSheet(); render(); break;
@@ -474,6 +477,7 @@ document.addEventListener('submit', function (e) {
       case 'unlock':
         hashPin(v.pin, function (hsh) { if (hsh === S.settings.pinHash) { unlocked = true; render(); } else { document.getElementById('lockmsg').textContent = 'Wrong PIN'; f.elements.pin.value = ''; } }); return;
       case 'ask': ask(v.q); return;
+      case 'pdfpw': closeSheet(); if (pendingPdf) { loadPdfJs(function (lib) { readPdf(lib, pendingPdf.data.slice(0), v.pw); }); } return;
       case 'ob': obCollect(); if (ob.step >= 6) { finishOnboarding(); } else { ob.step++; render(); } return;
     }
   } catch (err) { if (err === 'invalid') { return; } throw err; }

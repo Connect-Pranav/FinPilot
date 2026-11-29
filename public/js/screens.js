@@ -119,7 +119,7 @@ function homeSection(id, m) {
       qtile('chart', '#C8DFF1', 'Investments', fmt(invT), 'go-inv') +
       qtile('target', '#D9CBEF', 'Goals', active + ' active', 'go-goals') + '</div><div class="quick" style="margin-top:8px">' +
       qtile('chart', '#C8E4D9', 'Budgets', budgetSummary(m), 'go-budgets') + qtile('card', '#F6D5C2', 'EMIs', fmt(m.emi) + '/mo', 'go-liab') +
-      qtile('book', '#F6EACD', 'Reports', MONTHS[today().getMonth()], 'go-reports') + qtile('spark', '#EFC8DD', 'Insights', insightList(m).length + ' new', 'go-insights') + '</div>' + freshness(m);
+      qtile('book', '#F6EACD', 'Reports', MONTHS[today().getMonth()], 'go-reports') + qtile('spark', '#EFC8DD', 'Credit', S.profile.creditScore ? 'CIBIL ' + S.profile.creditScore : 'Upload', 'go-credit') + '</div>' + freshness(m);
   }
   return '';
 }
@@ -244,7 +244,8 @@ function moneyAssets(m) {
 function moneyLiabs(m) {
   var h = '<div class="card c-peach"><div class="row sb"><div><div class="lbl">Total outstanding</div><div class="big">' + fmt(m.liab) + '</div></div><div style="text-align:right"><div class="lbl">EMIs / month</div><div class="mid">' + fmt(m.emi) + '</div></div></div>' +
     (m.cardUtil !== null ? '<div style="margin-top:12px"><div class="row sb lbl"><span>Card utilisation</span><span class="num ' + (m.cardUtil >= 30 ? 'warn' : '') + '">' + pct(m.cardUtil, 1) + '</span></div><div style="margin-top:6px">' + bar(m.cardUtil, m.cardUtil >= 30 ? 'var(--peach)' : 'var(--mint)') + '</div></div>' : '') + '</div>';
-  if (!S.liabilities.length) { return h + emptyState('No liabilities', 'Add cards and loans, or import your CIBIL file from Settings.', 'add-liab', 'Add liability'); }
+  h += '<div class="card c-sky tap" data-act="go-credit"><div class="row">' + icon('card', '#C8DFF1') + '<div class="grow"><b>Credit Health</b><div class="cap">' + (S.credit ? 'CIBIL ' + S.credit.score + ' · ' + (S.credit.reportDate ? fdate(S.credit.reportDate) : '') + ' · action plan' : 'Upload your CIBIL PDF for score factors and a plan') + '</div></div>' + icon('chev', '#868B94', 18) + '</div></div>';
+  if (!S.liabilities.length) { return h + emptyState('No liabilities', 'Add cards and loans, or upload your CIBIL report PDF in Credit Health.', 'add-liab', 'Add liability'); }
   var sorted = S.liabilities.slice().sort(function (a, b) { return (b.outstanding || 0) - (a.outstanding || 0); }), i, l;
   h += '<div class="list">';
   for (i = 0; i < sorted.length; i++) {

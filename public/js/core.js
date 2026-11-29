@@ -18,7 +18,7 @@ function defaults() {
     income: [], expenses: [], budgets: {}, assets: [], liabilities: [], investments: [], sips: [], goals: [],
     purchases: [], leaveEnt: { year: new Date().getFullYear(), annual: 0, casual: 0, sick: 0, earned: 0, other: 0 },
     leaves: [], holidays: [], trips: [], reminders: [], snapshots: {}, chat: [],
-    meta: { updatedAt: null }, brain: { threads: [], active: null }, insightState: { dismissed: {}, notified: {} }
+    meta: { updatedAt: null }, credit: null, brain: { threads: [], active: null }, insightState: { dismissed: {}, notified: {} }
   };
 }
 function merge(base, over) {

@@ -95,7 +95,7 @@ body.texture .screen.pushed{background-image:inherit}
 .tabbar button.on{color:var(--pink);font-weight:600}
 .tabbar button.on:after{content:"";position:absolute;bottom:6px;width:18px;height:2px;border-radius:2px;background:currentColor;opacity:.8}
 /* sheet */
-.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:20;display:flex;align-items:flex-end;animation:fade .18s ease}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:35;display:flex;align-items:flex-end;animation:fade .18s ease}
 .sheet{width:100%;max-height:92%;overflow-y:auto;background:var(--surface);border-top-left-radius:24px;border-top-right-radius:24px;border-top:1px solid rgba(217,203,239,.35);padding:10px var(--s16) calc(var(--s24) + var(--safe-b));animation:up .24s cubic-bezier(.2,.8,.2,1)}
 .sheet .grab{width:40px;height:4px;border-radius:2px;background:var(--divider);margin:0 auto 12px}
 .sheet h2{margin:0 0 var(--s12);font-size:19px}
