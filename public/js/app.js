@@ -20,6 +20,7 @@ function render() {
   else if (nav.push === 'insights') { body = screenInsights(m); }
   else if (nav.push === 'events') { body = screenEvents(); }
   else if (nav.push === 'credit') { body = screenCredit(); }
+  else if (nav.push === 'plan') { body = screenPlan(m); }
   else if (nav.tab === 'home') { body = screenHome(m); }
   else if (nav.tab === 'money') { body = screenMoney(m); }
   else if (nav.tab === 'planner') { body = screenPlanner(m); }
@@ -189,7 +190,7 @@ function screenSettings() {
     '<div class="li" data-act="leave-ent"><div class="grow"><div class="t">Leave entitlement</div></div>' + icon('chev', '#868B94', 18) + '</div></div>';
   h += '<div class="sec-t"><span>Display format</span></div><div class="list"><div class="toggle"><span>Amounts<div class="cap">' + (st.displayFormat === 'full' ? '₹12,50,000' : '₹12.5L · tap or long-press to see ₹12,50,000') + '</div></span><div class="seg" style="margin:0;flex:none"><button class="' + (st.displayFormat !== 'full' ? 'on' : '') + '" data-act="fmt" data-v="compact">Compact</button><button class="' + (st.displayFormat === 'full' ? 'on' : '') + '" data-act="fmt" data-v="full">Full</button></div></div></div>';
   h += '<div class="sec-t"><span>Dashboard</span></div><div class="list">';
-  var names = { health: 'Net worth & health', overview: 'Financial overview', brain: 'Financial Brain insights', purchase: 'Purchase planner', events: 'Upcoming events', cashflow: 'Cash flow chart', quick: 'Quick access' };
+  var names = { plan: 'Debt-free plan', health: 'Net worth & health', overview: 'Financial overview', brain: 'Financial Brain insights', purchase: 'Purchase planner', events: 'Upcoming events', cashflow: 'Cash flow chart', quick: 'Quick access' };
   for (i = 0; i < st.dash.length; i++) {
     h += '<div class="toggle"><span class="grow">' + names[st.dash[i]] + '</span><button class="iconbtn" data-act="dash-up" data-v="' + i + '" aria-label="Move up"' + (i === 0 ? ' disabled style="opacity:.3"' : '') + '>' + icon('up', null, 18) + '</button>' + sw('dash-hide:' + st.dash[i], !st.dashHidden[st.dash[i]], 'Show ' + names[st.dash[i]]) + '</div>';
   }
@@ -342,7 +343,8 @@ document.addEventListener('click', function (e) {
     var g = act.slice(3);
     if (g === 'planner') { nav.tab = 'planner'; } else if (g === 'purchases') { nav.tab = 'purchases'; nav.seg.purchases = 'wishlist'; }
     else if (g === 'inv') { nav.push = 'investments'; nav.seg.inv = 'portfolio'; } else if (g === 'goals') { nav.push = 'investments'; nav.seg.inv = 'goals'; } else if (g === 'sip') { nav.push = 'investments'; nav.seg.inv = 'sip'; }
-    else if (g === 'reports' || g === 'insights' || g === 'events' || g === 'credit') { nav.push = g; }
+    else if (g === 'reports' || g === 'insights' || g === 'events' || g === 'credit' || g === 'plan') { nav.push = g; }
+    else if (g === 'income') { nav.tab = 'money'; nav.seg.money = 'income'; }
     else { nav.tab = 'money'; nav.seg.money = g === 'liab' ? 'liabilities' : g === 'assets' ? 'assets' : g === 'exp' ? 'expenses' : g === 'budgets' ? 'budgets' : 'overview'; }
     render(); var scx = document.querySelector('.screen'); if (scx) { scx.scrollTop = 0; } return;
   }

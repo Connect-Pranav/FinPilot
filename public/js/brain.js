@@ -63,12 +63,13 @@ var FPBrain = (function () {
     // data quality
     D.missing = [];
     if (!(D.inc > 0)) { D.missing.push('monthly income'); }
+    else if (D.inc < 100000) { D.missing.push('a realistic income (saved as ₹' + Math.round(D.inc / 100) + ' — check the unit)'); }
     if (!S.expenses.length) { D.missing.push('expenses'); }
     if (!S.assets.length) { D.missing.push('bank/cash balances'); }
     if (!D.ef) { D.missing.push('an emergency fund (mark an asset as emergency fund)'); }
     var noRate = 0; for (i = 0; i < S.liabilities.length; i++) { if (!S.liabilities[i].ratePct) { noRate++; } }
     if (noRate) { D.missing.push('interest rates for ' + noRate + ' debt' + (noRate === 1 ? '' : 's')); }
-    D.confidence = !(D.inc > 0) || !S.expenses.length ? 'Low' : (D.missing.length > 1 ? 'Medium' : 'High');
+    D.confidence = !(D.inc >= 100000) || !S.expenses.length ? 'Low' : (D.missing.length > 1 ? 'Medium' : 'High');
     D.sources = ['Manual entry'];
     var src = {}; for (i = 0; i < S.liabilities.length; i++) { if (S.liabilities[i].source) { src[S.liabilities[i].source] = 1; } }
     for (k in src) { if (src.hasOwnProperty(k)) { D.sources.push(/CIBIL/i.test(k) ? 'CIBIL report import' + (S.profile.creditAsOf ? ' (' + S.profile.creditAsOf + ')' : '') : 'File import'); } }
@@ -305,6 +306,22 @@ var FPBrain = (function () {
         var r = purchaseAnswer(S, D, now, c); r.sections[0][1].unshift(r.sections[0][1].length && /Buy now|this month/.test(r.sections[0][1][0]) ? 'Yes — it fits without touching your safety net.' : 'Not yet, financially — here’s why.'); return r;
       }
       return purchaseAnswer(S, D, now, c);
+    }
+    if (/(get out of|get rid of|escape|come out of).*(debt|loans|broke)|clear (all )?(my )?debts\b|debt[- ]free|3,? ?6,? ?(and )?9|where (should|do) i (put|push|send) (my )?money|financial(ly)? broke|recovery plan|plan (for|in) (the next )?\d+ months/.test(t)) {
+      if (typeof planInputs === 'function' && D.inc >= 100000) {
+        var pi = planInputs(D), rp = C.recoveryPlan(pi), m3 = rp.milestones[3], m6 = rp.milestones[6], m9 = rp.milestones[9];
+        if (pi.cards.length) {
+          return { sections: [
+            section('Recommendation', ['Use ' + m$(Math.max(rp.available, 0)) + ' a month: minimums on every card, a small emergency buffer, everything else to the most expensive card. Stop new card spends and pause SIPs until cards are under 30%.']),
+            section('3 · 6 · 9 months', ['3 months: card debt ' + m$(m3.cardDebt) + ' (' + F.pct(m3.util) + ' use), emergency ' + m$(m3.emergency), '6 months: ' + m$(m6.cardDebt) + ' (' + F.pct(m6.util) + '), emergency ' + m$(m6.emergency), '9 months: ' + m$(m9.cardDebt) + ' (' + F.pct(m9.util) + ')' + (m9.cleared.length ? ', cleared ' + m9.cleared.join(', ') : '')]),
+            section('How it was calculated', ['Money to work with = income ' + m$(pi.income) + ' − living ' + m$(pi.living) + ' − EMIs ' + m$(pi.loanEmi + rp.cardEmi), 'Card interest at each card\u2019s rate (42%/yr assumed where unknown); minimum due 5%', 'Interest over 12 months ' + m$(rp.interestTotal)]),
+            section('Risks', ['Any new card spending or a missed minimum breaks the plan.', 'Rates assumed for cards without a known rate.']),
+            section('Alternatives', ['Ask banks to convert card balances to EMI (~13–18%).', 'Cut ₹10,000/month of spending to finish months sooner.']),
+            section('Next step', ['Open the Debt-Free Plan for this month\u2019s rupee-by-rupee checklist.'])
+          ], confidence: D.confidence, ctx: { topic: 'plan' }, actions: [{ label: 'Open Debt-Free Plan', act: 'go-plan' }] };
+        }
+      }
+      return { sections: [section('Recommendation', [D.inc >= 100000 ? 'No credit-card debt recorded — build a 3-month emergency fund, then invest.' : 'Your income looks wrong (₹' + Math.round(D.inc / 100) + '). Fix it in Money → Income so I can build the plan.'])], confidence: D.confidence, ctx: {}, actions: [{ label: D.inc >= 100000 ? 'Open Debt-Free Plan' : 'Fix income', act: D.inc >= 100000 ? 'go-plan' : 'go-income' }] };
     }
     // what-if: expenses or income change
     if (/what if|what happens|suppose/.test(t) && /(expense|spend|cost of living|rent|income|salary)/.test(t) && amts.length) {

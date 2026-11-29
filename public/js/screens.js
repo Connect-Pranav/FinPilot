@@ -100,6 +100,7 @@ function homeSection(id, m) {
       metric('Savings', savings, 'lav') + metric('Debt', m.liab, 'pink') + metric('Net worth', m.nw, 'yellow') + '</div>';
   }
   if (id === 'brain') { return brainCard(m); }
+  if (id === 'plan') { return planCard(m); }
   if (id === 'purchase') { return purchaseCard(m); }
   if (id === 'events') { return eventsCard(); }
   if (id === 'cashflow') {

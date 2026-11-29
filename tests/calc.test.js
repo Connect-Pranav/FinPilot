@@ -161,5 +161,18 @@ t('prepayment saves months and interest', function () {
   assert.ok(r.monthsSaved > 0 && r.interestSaved > 0); assert.strictEqual(r.monthsBefore, 25);
   assert.strictEqual(C.prepayment(100, 12, 0, 0, 0), null);
 });
+// recovery plan
+(function () {
+  var cards = [{ id: 'a', name: 'A', balance: 10000000, limit: 12000000, apr: 42, emi: 0 }, { id: 'b', name: 'B', balance: 2000000, limit: 10000000, apr: 36, emi: 0 }];
+  var p = C.recoveryPlan({ income: 15000000, living: 7000000, loanEmi: 1000000, cards: cards, emergency: 0, essential: 6000000, months: 12 });
+  var base = C.minimumOnly(cards, 12, 42, 5);
+  t('recovery: available = income - living - emi', function () { assert.strictEqual(p.available, 7000000); });
+  t('recovery: debt falls by month 3/6/9', function () { assert.ok(p.milestones[3].cardDebt < p.startDebt && p.milestones[9].cardDebt < p.milestones[6].cardDebt && p.milestones[6].cardDebt < p.milestones[3].cardDebt); });
+  t('recovery: extra goes to highest APR first', function () { assert.strictEqual(p.rows[0].target, 'a'); });
+  t('recovery: less interest than minimum-only', function () { assert.ok(p.interestTotal < base.interest); });
+  var s = C.recoveryPlan({ income: 5000000, living: 4500000, loanEmi: 1000000, cards: cards, emergency: 0, essential: 4000000, months: 12 });
+  t('recovery: shortfall flagged', function () { assert.ok(s.shortfall || s.available <= 0); });
+})();
+
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
