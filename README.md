@@ -2,7 +2,7 @@
 
 Personal finance & life planner in the Pastel Rainbow Blackboard style, with a **Financial Brain**: an on-device assistant that reads your FinPilot data, runs deterministic calculations and answers with recommendation · calculation · data · risks · alternatives · next step. Also: Smart Purchase Planner (best month to buy), proactive daily/weekly/monthly insights, budgets, debt & EMIs, reports, upcoming bills, Indian ₹ K/L/Cr formatting.
 
-**Live:** GitHub Pages · Cloudflare Pages (links in the repo About section)
+**Live:** https://connect-pranav.github.io/FinPilot/ · Cloudflare Pages (gh-pages branch)
 
 ## Privacy
 All data lives in your browser's local storage on your device. No server, no tracking, no bank links, no paid AI API. Export a backup from Settings regularly. **Never commit personal import/backup files** (`.gitignore` blocks them).
@@ -27,8 +27,8 @@ tests/                node tests/*.test.js · python3 tests/ui_walkthrough.py 39
 ```
 
 ## Deploy
-Every push to `main` deploys both sites automatically:
-- **GitHub Pages** — `.github/workflows/deploy.yml` runs the tests, then publishes `public/` (Settings → Pages → Source: GitHub Actions).
-- **Cloudflare Pages** — connected to this repo via Git integration: framework *None*, build command *empty*, output directory `public`. `public/_headers` adds security headers.
+Every push to `main` runs the tests, then publishes `public/` to the `gh-pages` branch:
+- **GitHub Pages** serves `gh-pages` → https://connect-pranav.github.io/FinPilot/
+- **Cloudflare Pages** — Connect to Git → FinPilot, production branch **gh-pages**, framework *None*, build command *empty*, output directory `/`. `_headers` adds security headers.
 
 Informational only — not investment, tax or legal advice.
