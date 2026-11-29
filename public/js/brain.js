@@ -321,7 +321,7 @@ var FPBrain = (function () {
           ], confidence: D.confidence, ctx: { topic: 'plan' }, actions: [{ label: 'Open Debt-Free Plan', act: 'go-plan' }] };
         }
       }
-      return { sections: [section('Recommendation', [D.inc >= 100000 ? 'No credit-card debt recorded — build a 3-month emergency fund, then invest.' : 'Your income looks wrong (₹' + Math.round(D.inc / 100) + '). Fix it in Money → Income so I can build the plan.'])], confidence: D.confidence, ctx: {}, actions: [{ label: D.inc >= 100000 ? 'Open Debt-Free Plan' : 'Fix income', act: D.inc >= 100000 ? 'go-plan' : 'go-income' }] };
+      return { sections: [section('Recommendation', [D.inc >= 100000 ? 'No credit-card debt recorded — build a 3-month emergency fund, then invest.' : 'Your income looks wrong (₹' + Math.round(D.inc / 100) + '). Fix it in Money → Income so I can build the plan.'])], confidence: D.confidence, ctx: {}, actions: [{ label: D.inc >= 100000 ? 'Open Debt-Free Plan' : 'Fix income', act: D.inc >= 100000 ? 'go-plan' : 'upd-income' }] };
     }
     // what-if: expenses or income change
     if (/what if|what happens|suppose/.test(t) && /(expense|spend|cost of living|rent|income|salary)/.test(t) && amts.length) {

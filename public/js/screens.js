@@ -76,7 +76,7 @@ function screenHome(m) {
   var h = '<div class="hdr"><h1>' + icon('chart', '#EFC8DD') + '<span>FinPilot</span></h1>' +
     '<button class="iconbtn" data-act="bell" aria-label="Notifications">' + icon('bell') + (alertCount ? '<span class="badge-dot">' + alertCount + '</span>' : '') + '</button>' +
     '<button class="iconbtn" data-act="push" data-v="settings" aria-label="Settings">' + icon('gear') + '</button></div>';
-  h += '<div class="greet"><div><h2>' + greeting() + (S.profile.name ? ', ' + esc(S.profile.name) : '') + '</h2><p>Your Financial Life OS</p></div>' + doodleMountain() + '</div>';
+  h += '<div class="greet"><div><h2 class="tap" data-act="profile">' + greeting() + (S.profile.name ? ', ' + esc(S.profile.name) : '') + ' <span class="pen">✎</span></h2><p>Your Financial Life OS</p></div>' + doodleMountain() + '</div>';
   var order = S.settings.dash, i;
   for (i = 0; i < order.length; i++) {
     if (S.settings.dashHidden[order[i]]) { continue; }
@@ -95,9 +95,9 @@ function homeSection(id, m) {
   }
   if (id === 'overview') {
     var savings = m.ef; for (var gi = 0; gi < S.goals.length; gi++) { savings += S.goals[gi].current || 0; }
-    return '<div class="sec-t"><span>Financial Overview</span><span class="cap">' + MONTHS[today().getMonth()] + '</span></div><div class="metrics six">' +
-      metric('Income', m.inc, 'mint') + metric('Expenses', m.exp + m.emi, 'peach') + metric('Available', m.liquid, 'sky') +
-      metric('Savings', savings, 'lav') + metric('Debt', m.liab, 'pink') + metric('Net worth', m.nw, 'yellow') + '</div>';
+    return '<div class="sec-t"><span>Financial Overview</span><button class="chipbtn" data-act="update">✎ Update numbers</button></div><div class="metrics six">' +
+      metric('Income', m.inc, 'mint', 'upd-income') + metric('Expenses', m.exp + m.emi, 'peach', 'go-exp') + metric('Available', m.liquid, 'sky', 'upd-assets') +
+      metric('Savings', savings, 'lav', 'upd-assets') + metric('Debt', m.liab, 'pink', 'upd-debt') + metric('Net worth', m.nw, 'yellow', 'update') + '</div>';
   }
   if (id === 'brain') { return brainCard(m); }
   if (id === 'plan') { return planCard(m); }
@@ -179,7 +179,7 @@ function catParts(by) {
   return arr;
 }
 function moneyOverview(m) {
-  var by = C.expensesByCategory(S.expenses, today()), parts = catParts(by), i, h = '';
+  var by = C.expensesByCategory(S.expenses, today()), parts = catParts(by), i, h = '<button class="btn sec block" data-act="update" style="margin-bottom:var(--gap)">✎ Update my numbers — salary, balances, card dues</button>';
   var legend = '';
   for (i = 0; i < parts.length; i++) { legend += '<div class="row sb" style="padding:3px 0;font-size:14px"><span><span class="dot" style="display:inline-block;background:' + parts[i].c + ';margin-right:8px"></span>' + esc(parts[i].k) + '</span><span class="num">' + pct(parts[i].v / m.exp * 100) + '</span></div>'; }
   h += '<div class="card"><div class="row" style="align-items:center">' + donut(parts, fmt(m.exp), 'Spent · ' + MONTHS[today().getMonth()]) + '<div class="grow">' + (legend || '<div class="cap">No spending logged this month.</div>') + '</div></div></div>';
@@ -206,7 +206,7 @@ function moneyIncome(m) {
     e = S.income[i];
     h += '<div class="li" data-act="edit-income" data-id="' + e.id + '"><div class="chip-ic">' + icon('money', '#C8E4D9') + '</div><div class="grow"><div class="t trunc">' + esc(e.name || e.source) + '</div><div class="s">' + esc(e.source) + ' · ' + (e.frequency === 'once' ? 'One-time ' + fdateShort(e.date) : e.frequency) + '</div></div><div class="num">' + fmt(e.amount) + '</div></div>';
   }
-  return h + '</div><button class="btn ghost block" data-act="add-income">+ Add income</button>';
+  return h + '</div><div class="cap" style="margin:-4px 4px 10px">Tap any row to edit or delete ✎</div><button class="btn ghost block" data-act="add-income">+ Add income</button>';
 }
 function moneyExpenses(m) {
   var t = today(), by = C.expensesByCategory(S.expenses, t), h = '', i, k, rows = '';

@@ -54,6 +54,36 @@ function tabbar() {
 }
 
 /* ---------- forms ---------- */
+// One sheet to refresh everything that changes month to month. focus: 'income' | 'assets' | 'debt' | null
+function updateForm(focus) {
+  var h = '', i, x, sec = function (t, k) { return '<div class="sec-t" id="u-' + k + '" style="margin-top:14px"><span>' + t + '</span></div>'; };
+  h += '<div class="lbl" style="margin-bottom:6px">Change what\u2019s different and tap Save — the plan, health score and Brain update instantly. Type 1.5L · 5K · 5H · 2CR.</div>';
+  h += sec('Income (per month)', 'income');
+  if (!S.income.length) { h += fld('Take-home salary (₹)', 'newinc', '', 'number'); }
+  for (i = 0; i < S.income.length; i++) { x = S.income[i]; h += fld(esc(x.name || x.source) + ' · ' + x.frequency + ' (₹)', 'i_' + x.id, rupees(x.amount), 'number'); }
+  h += sec('Bank & savings', 'assets');
+  if (!S.assets.length) { h += fld('Savings account balance (₹)', 'newbank', '', 'number'); }
+  for (i = 0; i < S.assets.length; i++) { x = S.assets[i]; h += fld(esc(x.name) + (x.emergency ? ' · emergency' : '') + ' (₹)', 'a_' + x.id, rupees(x.value), 'number'); }
+  var cards = S.liabilities.filter(function (l) { return !l.closed && l.kind === 'creditCard'; }), loans = S.liabilities.filter(function (l) { return !l.closed && l.kind !== 'creditCard'; });
+  if (cards.length) {
+    h += sec('Credit cards — current balance & interest', 'debt');
+    for (i = 0; i < cards.length; i++) { x = cards[i]; h += '<div class="fld2">' + fld(esc(x.name) + ' (₹)', 'c_' + x.id, rupees(x.outstanding), 'number') + fld('% a year' + (x.ratePct ? '' : ' (unknown → 42%)'), 'r_' + x.id, x.ratePct || '', 'number', ' step="0.1" placeholder="e.g. 42"') + '</div>'; }
+  }
+  if (loans.length) {
+    h += sec('Loans — outstanding & EMI', cards.length ? 'loans' : 'debt');
+    for (i = 0; i < loans.length; i++) { x = loans[i]; h += '<div class="fld2">' + fld(esc(x.name) + ' (₹)', 'c_' + x.id, rupees(x.outstanding), 'number') + fld('EMI (₹)', 'e_' + x.id, rupees(x.emi), 'number') + '</div>'; }
+  }
+  var rec = S.expenses.filter(function (e) { return e.recurring === 'monthly'; });
+  if (rec.length) {
+    h += sec('Monthly bills & living costs', 'exp');
+    for (i = 0; i < rec.length; i++) { x = rec[i]; h += fld(esc(x.note || x.category) + ' (₹)', 'x_' + x.id, rupees(x.amount), 'number'); }
+  }
+  h += '<div class="note">To add or delete items, use Money → Income / Spend / Debt & EMIs / Assets (tap any row to edit, ✎).</div>';
+  openSheet(sheetForm('Update my numbers', 'update', h, null, null), function (el) {
+    if (focus) { var t = el.querySelector('#u-' + focus); if (t) { setTimeout(function () { t.scrollIntoView({ block: 'start' }); var inp = t.nextElementSibling && t.nextElementSibling.querySelector('input'); if (inp) { inp.focus(); } }, 60); } }
+  });
+}
+
 function sheetForm(title, formName, inner, id, delAct) {
   return '<h2>' + esc(title) + '</h2><form data-form="' + formName + '"' + (id ? ' data-id="' + id + '"' : '') + '>' + inner +
     '<div class="acts">' + (delAct ? '<button type="button" class="btn danger" data-act="' + delAct + '" data-id="' + id + '">Delete</button>' : '<button type="button" class="btn sec" data-act="close">Cancel</button>') + '<button class="btn" type="submit">Save</button></div></form>';
@@ -184,7 +214,7 @@ function bellSheet() {
 /* ---------- settings ---------- */
 function screenSettings() {
   var st = S.settings, h = pushHeader('Settings'), i;
-  h += '<div class="sec-t"><span>Profile & preferences</span></div><div class="list"><div class="li" data-act="profile"><div class="grow"><div class="t">' + esc(S.profile.name || 'Your name') + '</div><div class="s">India · INR · ₹1,00,000 format</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
+  h += '<div class="sec-t"><span>Profile & preferences</span></div><div class="list"><div class="li" data-act="update"><div class="grow"><div class="t">Update my numbers</div><div class="s">Salary, bank balances, card dues, EMIs, bills — one screen</div></div>' + icon('chev', '#868B94', 18) + '</div><div class="li" data-act="profile"><div class="grow"><div class="t">' + esc(S.profile.name || 'Your name') + ' ✎</div><div class="s">India · INR · ₹1,00,000 format</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
     '<div class="li" data-act="prefs"><div class="grow"><div class="t">Financial preferences</div><div class="s">Savings target ' + st.savingsTarget + '% · expected return ' + st.expectedReturn + '% · weekend ' + (st.weekend.length === 2 ? 'Sat–Sun' : 'Sun only') + '</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
     '<div class="li" data-act="budgets"><div class="grow"><div class="t">Budgets</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
     '<div class="li" data-act="leave-ent"><div class="grow"><div class="t">Leave entitlement</div></div>' + icon('chev', '#868B94', 18) + '</div></div>';
@@ -332,6 +362,8 @@ document.addEventListener('click', function (e) {
     if (amt) { toast(amt.textContent + ' = ' + amt.getAttribute('data-full')); }
     return;
   }
+  var tapAmt = e.target && e.target.closest ? e.target.closest('.amt') : null;
+  if (tapAmt && el.className && String(el.className).indexOf('metric') >= 0) { toast(tapAmt.textContent + ' = ' + tapAmt.getAttribute('data-full') + ' · tap the card label or ✎ to edit'); return; }
   var id = el.getAttribute('data-id'), v = el.getAttribute('data-v'), i;
   if (act === 'close') { closeSheet(); return; }
   if (act === 'tab') { nav.tab = v; nav.push = null; closeSheet(); render(); document.querySelector('.screen').scrollTop = 0; return; }
@@ -418,6 +450,10 @@ document.addEventListener('click', function (e) {
       Notification.requestPermission().then(function (p) { S.settings.deviceNotify = p === 'granted'; save(true); render(); toast(p === 'granted' ? 'Important alerts will notify you' : 'Permission not granted'); });
       break;
     case 'profile': profileForm(); break;
+    case 'update': updateForm(null); break;
+    case 'upd-income': updateForm('income'); break;
+    case 'upd-assets': updateForm('assets'); break;
+    case 'upd-debt': updateForm('debt'); break;
     case 'prefs': prefsForm(); break;
     case 'intensity': S.settings.intensity = v; save(); render(); break;
     case 'density': S.settings.density = v; save(); render(); break;
@@ -473,6 +509,24 @@ document.addEventListener('submit', function (e) {
       case 'leaveent': S.leaveEnt = { year: today().getFullYear() }; for (i = 0; i < LEAVE_T.length; i++) { S.leaveEnt[LEAVE_T[i][0]] = Math.max(Math.round(num(v[LEAVE_T[i][0]]) || 0), 0); } break;
       case 'prefs': S.settings.savingsTarget = num(v.savingsTarget) || 30; S.settings.expectedReturn = num(v.expectedReturn) === null ? 10 : num(v.expectedReturn); S.settings.weekend = v.weekend === '0' ? [0] : [0, 6]; break;
       case 'profile': S.profile.name = v.name.trim(); break;
+      case 'update':
+        var ch = 0, setv = function (o, key, val) { if (val !== null && val !== undefined && o[key] !== val) { o[key] = val; ch++; } };
+        for (k in v) {
+          if (!v.hasOwnProperty(k) || k.indexOf('__unit') > 0 || v[k] === '') { continue; }
+          var fe = f.elements[k], fu = f.elements[k + '__unit'];
+          if (fe && fe.value === fe.defaultValue && (!fu || fu.selectedIndex === -1 || fu.options[fu.selectedIndex].defaultSelected)) { continue; }
+          if (v[k] === 'invalid') { toast('Check the amount format (e.g. 1.5L, 5K)'); return; }
+          var pre = k.slice(0, 2), rid = k.slice(2), pv = toPaise(v[k]);
+          if (pre === 'i_') { setv(byId(S.income, rid), 'amount', pv); }
+          else if (pre === 'a_') { setv(byId(S.assets, rid), 'value', pv); }
+          else if (pre === 'c_') { setv(byId(S.liabilities, rid), 'outstanding', pv); }
+          else if (pre === 'e_') { setv(byId(S.liabilities, rid), 'emi', pv); }
+          else if (pre === 'r_') { setv(byId(S.liabilities, rid), 'ratePct', num(v[k])); }
+          else if (pre === 'x_') { setv(byId(S.expenses, rid), 'amount', pv); }
+        }
+        if (v.newinc && toPaise(v.newinc)) { S.income.push({ id: uid(), name: 'Salary', source: 'Salary', frequency: 'monthly', amount: toPaise(v.newinc), date: C.toISO(today()) }); ch++; }
+        if (v.newbank && toPaise(v.newbank) !== null) { S.assets.push({ id: uid(), name: 'Savings account', type: 'Bank', value: toPaise(v.newbank), emergency: false }); ch++; }
+        save(); closeSheet(); render(); toast(ch ? ch + ' value' + (ch === 1 ? '' : 's') + ' updated — plan recalculated' : 'No changes'); return;
       case 'pin':
         if (!/^\d{4,6}$/.test(v.pin) || v.pin !== v.pin2) { toast('PINs must match and be 4–6 digits'); return; }
         hashPin(v.pin, function (hsh) { S.settings.pinHash = hsh; save(); closeSheet(); render(); toast('App lock on'); }); return;

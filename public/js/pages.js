@@ -6,9 +6,9 @@ var PUR_IC = { Electronics: 'laptop', Travel: 'plane', Home: 'sofa', Personal: '
 var EV_IC = { bill: 'home', subscription: 'spark', emi: 'card', sip: 'chart', saving: 'target', purchase: 'bag', trip: 'plane' };
 var EV_COL = { bill: '#F6D5C2', subscription: '#EFC8DD', emi: '#FFB4A8', sip: '#C8DFF1', saving: '#D9CBEF', purchase: '#EFC8DD', trip: '#C8E4D9' };
 
-function metric(label, v, tint) {
+function metric(label, v, tint, act) {
   var col = { mint: '200,228,217', peach: '246,213,194', sky: '200,223,241', lav: '217,203,239', pink: '239,200,221', yellow: '246,234,205' }[tint];
-  return '<div class="metric" style="border-color:rgba(' + col + ',var(--outline-a))"><div class="lbl">' + label + '</div><div class="mid' + (v < 0 ? ' neg' : '') + '">' + fmt(v) + '</div></div>';
+  return '<div class="metric' + (act ? ' tap edt' : '') + '"' + (act ? ' data-act="' + act + '"' : '') + ' style="border-color:rgba(' + col + ',var(--outline-a))"><div class="lbl">' + label + '</div><div class="mid' + (v < 0 ? ' neg' : '') + '">' + fmt(v) + '</div></div>';
 }
 function monthOf(m) { return m === null || m === undefined ? '—' : FPBrain.monthName(C.addMonths(new Date(today().getFullYear(), today().getMonth(), 1), m)); }
 function ymLabel(ym) { return ym ? MONTHS[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4) : 'Any time'; }
