@@ -204,3 +204,9 @@ ul.recs{margin:4px 0 0;padding-left:18px}ul.recs li{margin:4px 0;color:var(--tex
 body.fullfmt .metric .mid{font-size:14.5px}
 body.fullfmt .hero{font-size:30px}
 body.fullfmt .qt span{font-size:10.5px}
+/* amount field with unit picker */
+.amtrow{display:flex;gap:6px}
+.amtrow input{flex:1;min-width:0}
+.fld .amtrow select{width:auto;flex:none;min-width:104px;padding-right:8px}
+.amtprev{display:block;min-height:15px;margin-top:4px;font-size:12px;color:var(--text3);font-variant-numeric:tabular-nums}
+.fld2:has(.amtgrp){grid-template-columns:1fr;gap:0}

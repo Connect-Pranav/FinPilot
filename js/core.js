@@ -221,15 +221,56 @@ function toast(msg) {
   setTimeout(function () { if (t.parentNode) { t.parentNode.removeChild(t); } }, 2200);
 }
 function formVals(form) {
-  var o = {}, i, el;
+  var o = {}, i, el, units = {};
   for (i = 0; i < form.elements.length; i++) {
     el = form.elements[i];
     if (!el.name) { continue; }
+    if (el.name.slice(-6) === '__unit') { units[el.name.slice(0, -6)] = +el.value || 1; continue; }
     if (el.type === 'checkbox') { o[el.name] = el.checked; } else { o[el.name] = el.value; }
+  }
+  // Amount fields: number × chosen unit (Hundred / Thousand / Lakh / Crore) → plain rupees, rounded to paise.
+  for (var k in units) {
+    if (units.hasOwnProperty(k) && o[k] !== undefined && String(o[k]).replace(/\s/g, '') !== '') {
+      var n = parseFloat(String(o[k]).replace(/,/g, ''));
+      o[k] = isNaN(n) ? '' : String(Math.round(n * units[k] * 100) / 100);
+    }
   }
   return o;
 }
+var UNITS = [[1, '₹'], [100, 'Hundred'], [1000, 'Thousand'], [100000, 'Lakh'], [10000000, 'Crore']];
+// Pick the unit that shows an existing amount most naturally (₹1,50,000 → 1.5 Lakh).
+function bestUnit(r) {
+  var a = Math.abs(+r || 0);
+  if (a >= 1e7) { return 1e7; } if (a >= 1e5) { return 1e5; } if (a >= 1e3) { return 1e3; }
+  return 1;
+}
+function amountFld(label, name, value, extra) {
+  var has = value !== null && value !== undefined && value !== '' && !isNaN(+value), u = has ? bestUnit(value) : 1, i;
+  var shown = has ? String(Math.round(+value / u * 10000) / 10000) : '';
+  var h = '<label class="fld amtgrp"><span>' + label.replace(/\s*\(₹[^)]*\)/, '') + '</span><div class="amtrow">' +
+    '<input name="' + name + '" type="text" inputmode="decimal" autocomplete="off" placeholder="Amount" value="' + esc(shown) + '"' + (extra || '').replace(/\s(min|step)="[^"]*"/g, '') + '>' +
+    '<select name="' + name + '__unit" aria-label="Unit">';
+  for (i = 0; i < UNITS.length; i++) { h += '<option value="' + UNITS[i][0] + '"' + (UNITS[i][0] === u ? ' selected' : '') + '>' + UNITS[i][1] + '</option>'; }
+  return h + '</select></div><small class="amtprev">' + amtPreview(shown, u) + '</small></label>';
+}
+function amtPreview(v, u) {
+  var n = parseFloat(String(v).replace(/,/g, ''));
+  if (isNaN(n)) { return ''; }
+  var p = Math.round(n * u * 100);
+  return '= ' + FPFormat.full(p, true) + (u > 1 || p >= 100000 ? '' : '');
+}
+document.addEventListener('input', function (e) {
+  var g = e.target && e.target.closest ? e.target.closest('.amtgrp') : null;
+  if (!g) { return; }
+  var inp = g.querySelector('input'), su = g.querySelector('select'), pv = g.querySelector('.amtprev');
+  if (pv) { pv.textContent = amtPreview(inp.value, +su.value); }
+});
+document.addEventListener('change', function (e) {
+  if (e.target && e.target.name && e.target.name.slice(-6) === '__unit') { var ev = document.createEvent('Event'); ev.initEvent('input', true, true); e.target.dispatchEvent(ev); }
+});
+// Every field labelled with (₹) is an amount field with a unit picker.
 function fld(label, name, value, type, extra) {
+  if (type === 'number' && label.indexOf('₹') >= 0) { return amountFld(label, name, value, extra); }
   return '<label class="fld"><span>' + label + '</span><input name="' + name + '" type="' + (type || 'text') + '" value="' + esc(value === null || value === undefined ? '' : value) + '"' +
     (type === 'number' ? ' inputmode="decimal" step="any" min="0"' : '') + (extra || '') + '></label>';
 }
