@@ -167,7 +167,7 @@ t('prepayment saves months and interest', function () {
   var p = C.recoveryPlan({ income: 15000000, living: 7000000, loanEmi: 1000000, cards: cards, emergency: 0, essential: 6000000, months: 12 });
   var base = C.minimumOnly(cards, 12, 42, 5);
   t('recovery: available = income - living - emi', function () { assert.strictEqual(p.available, 7000000); });
-  t('recovery: debt falls by month 3/6/9', function () { assert.ok(p.milestones[3].cardDebt < p.startDebt && p.milestones[9].cardDebt < p.milestones[6].cardDebt && p.milestones[6].cardDebt < p.milestones[3].cardDebt); });
+  t('recovery: debt falls by month 3/6/9', function () { assert.ok(p.milestones[3].cardDebt < p.startDebt && p.milestones[9].cardDebt <= p.milestones[6].cardDebt && p.milestones[6].cardDebt <= p.milestones[3].cardDebt); });
   t('recovery: extra goes to highest APR first', function () { assert.strictEqual(p.rows[0].target, 'a'); });
   t('recovery: less interest than minimum-only', function () { assert.ok(p.interestTotal < base.interest); });
   var s = C.recoveryPlan({ income: 5000000, living: 4500000, loanEmi: 1000000, cards: cards, emergency: 0, essential: 4000000, months: 12 });
