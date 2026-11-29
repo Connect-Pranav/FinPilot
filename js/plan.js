@@ -12,17 +12,17 @@ function planInputs(m, over) {
 }
 function planIssues(m) {
   var out = [];
-  if (!(m.inc > 0)) { out.push({ t: 'Monthly income is missing', s: 'Add your take-home salary in Money → Income.', act: 'go-income' }); }
-  else if (m.inc < 100000) { out.push({ t: 'Income is saved as ' + fmtFull(m.inc), s: 'That looks like a unit mistake (did you mean ' + fmtFull(m.inc * 100000) + ' — Lakh — or ' + fmtFull(m.inc * 1000) + ' — Thousand?). Fix it in Money → Income.', act: 'go-income' }); }
+  if (!(m.inc > 0)) { out.push({ t: 'Monthly income is missing', s: 'Add your take-home salary in Money → Income.', act: 'upd-income' }); }
+  else if (m.inc < 100000) { out.push({ t: 'Income is saved as ' + fmtFull(m.inc), s: 'That looks like a unit mistake (did you mean ' + fmtFull(m.inc * 100000) + ' — Lakh — or ' + fmtFull(m.inc * 1000) + ' — Thousand?). Fix it in Money → Income.', act: 'upd-income' }); }
   if (!S.expenses.length) { out.push({ t: 'Monthly expenses are missing', s: 'Add rent, food, transport and bills so the plan knows your real outflow.', act: 'go-exp' }); }
   var tiny = S.expenses.filter(function (e) { return e.amount > 0 && e.amount < 10000; });
   if (tiny.length) { out.push({ t: tiny.length + ' expense' + (tiny.length === 1 ? '' : 's') + ' under ₹100', s: tiny.slice(0, 3).map(function (e) { return (e.note || e.category) + ' ' + fmtFull(e.amount); }).join(', ') + ' — check the unit (Thousand/Lakh).', act: 'go-exp' }); }
-  if (!S.assets.length) { out.push({ t: 'No bank balance recorded', s: 'Add your savings account balance (even if small) so “Available” is real.', act: 'go-assets' }); }
+  if (!S.assets.length) { out.push({ t: 'No bank balance recorded', s: 'Add your savings account balance (even if small) so “Available” is real.', act: 'upd-assets' }); }
   return out;
 }
 function screenPlan(m) {
   var h = pushHeader('Debt-Free Plan'), i;
-  h += '<div class="lbl" style="margin:-8px 2px 12px">Where every rupee goes, month by month — and where you’ll be in 3, 6 and 9 months.</div>';
+  h += '<div class="row sb" style="margin:-8px 2px 12px;gap:10px;align-items:flex-start"><div class="lbl">Where every rupee goes, month by month — and where you’ll be in 3, 6 and 9 months.</div><button class="chipbtn" data-act="update">✎ Update</button></div>';
   var issues = planIssues(m);
   if (issues.length) {
     h += '<div class="card" style="border-color:rgba(255,180,168,.6)"><h3>' + icon('alert', '#FFB4A8') + ' Fix these first — the plan uses them</h3>';
@@ -37,7 +37,7 @@ function screenPlan(m) {
   var base = C.minimumOnly(inp.cards, 12, 42, 5);
   // Money available each month
   h += '<div class="card c-pink"><div class="row sb"><div><div class="lbl">Money to work with each month</div><div class="big ' + (p.available < 0 ? 'neg' : '') + '">' + fmt(p.available) + '</div></div><div style="text-align:right"><div class="lbl">Card debt</div><div class="mid">' + fmt(p.startDebt) + '</div></div></div>' +
-    '<div class="cap" style="margin-top:6px">Income ' + fmt(inp.income) + ' − living costs ' + fmt(inp.living) + ' − loan EMIs ' + fmt(inp.loanEmi) + (p.cardEmi ? ' − card EMIs ' + fmt(p.cardEmi) : '') + '</div></div>';
+    '<div class="cap tap" data-act="update" style="margin-top:6px">✎ Income ' + fmt(inp.income) + ' − living costs ' + fmt(inp.living) + ' − loan EMIs ' + fmt(inp.loanEmi) + (p.cardEmi ? ' − card EMIs ' + fmt(p.cardEmi) : '') + '</div></div>';
   if (p.available <= 0 || p.shortfall) {
     h += '<div class="card" style="border-color:rgba(255,180,168,.6)"><h3>' + icon('alert', '#FFB4A8') + ' Your outgoings are higher than your income</h3><div class="lbl">Minimum card dues can’t all be covered. Do these this week:</div><ul class="recs"><li>Call each card bank and ask to convert the balance into an EMI (usually 13–18% a year instead of ~40%).</li><li>Cut flexible spending — every ₹1,000 cut goes straight to debt.</li><li>Pay at least the minimum on every card so nothing is reported late.</li><li>Don’t borrow from apps or other cards to pay cards.</li></ul></div>';
   }
@@ -83,6 +83,7 @@ function screenPlan(m) {
   h += '<div class="sec-t"><span>Ways to finish faster</span></div><div class="card">' +
     kv('Cut spending by ₹10,000/month', 'cards ≤30% by ' + (cut.util30Month ? FPBrain.monthName(C.addMonths(today(), cut.util30Month)) : 'after 12 months') + ' · ' + fmt(Math.max(p.interestTotal - cut.interestTotal, 0)) + ' less interest') +
     kv('Convert card balances to EMI at ~16%', fmt(Math.max(p.interestTotal - conv.interestTotal, 0)) + ' less interest in 12 months') +
+    (inp.cards.some(function (c) { return !c.apr; }) ? '<div class="row tap" data-act="upd-debt" style="padding:8px 0"><div class="grow warn">' + inp.cards.filter(function (c) { return !c.apr; }).length + ' card(s) have no interest rate — tap to add (check the card app or statement)</div>' + icon('chev', '#868B94', 18) + '</div>' : '') +
     '<div class="note">EMI conversion is something you request from each bank (app or customer care); check the processing fee. Cards without a known rate are assumed at 42% a year — add real rates in Debt & EMIs for accuracy.</div></div>';
   // Month by month
   h += '<div class="sec-t"><span>Month by month</span></div><div class="card"><table class="tl"><tr><th>Month</th><th>Extra to</th><th>Card debt</th><th>Use</th></tr>';

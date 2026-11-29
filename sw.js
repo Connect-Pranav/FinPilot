@@ -1,5 +1,5 @@
 /* FinPilot service worker: network-first for app files (updates show immediately), cache fallback offline. */
-var CACHE = 'finpilot-v4';
+var CACHE = 'finpilot-v5';
 var CORE = ['./', 'index.html', 'css/styles.css', 'js/format.js', 'js/calc.js', 'js/core.js', 'js/screens.js', 'js/brain.js', 'js/pages.js', 'js/brain-ui.js', 'js/cibil.js', 'js/credit.js', 'js/plan.js', 'js/app.js',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', function (e) {
