@@ -14,11 +14,14 @@ with sync_playwright() as p:
     def shot(n): pg.wait_for_timeout(200); pg.screenshot(path=f'{out}/{tag}-{n}.png')
     def nxt(): pg.click('form[data-form="ob"] .foot .btn:not(.sec):not(.ghost)')
     nxt(); pg.fill('input[name=name]', 'Pranav'); nxt()
-    pg.fill('input[name=salary]', '180000'); nxt()
+    pg.fill('input[name=salary]', '1.8'); pg.select_option('select[name=salary__unit]', '100000')
+    check('unit preview shows full amount', '₹1,80,000' in pg.inner_text('.amtgrp .amtprev')); pg.wait_for_timeout(100); shot('05-income-units'); nxt()
     for k, v in [('Housing', 35000), ('Food', 18000), ('Transport', 8000), ('Utilities', 6000), ('Insurance', 3000), ('Other', 30000)]:
         pg.fill(f'input[name={k}]', str(v))
-    nxt(); pg.fill('input[name=bank]', '150000'); pg.fill('input[name=efund]', '300000'); pg.fill('input[name=invest]', '1420000'); nxt()
+    nxt(); pg.fill('input[name=bank]', '150'); pg.select_option('select[name=bank__unit]', '1000'); pg.fill('input[name=efund]', '300000'); pg.fill('input[name=invest]', '1420000'); nxt()
     nxt(); nxt(); pg.wait_for_timeout(300)
+    check('1.8 Lakh stored as ₹1,80,000', pg.evaluate('S.income[0].amount') == 18000000)
+    check('150 Thousand stored as ₹1,50,000', pg.evaluate('S.assets[0].value') == 15000000)
     pg.evaluate('''() => {
       S.purchases.push({id:'p1',name:'MacBook Pro',category:'Electronics',priority:'important',price:12000000,saved:2000000,status:'saving',desired:'2026-12'});
       S.purchases.push({id:'p2',name:'iPhone',category:'Electronics',priority:'lifestyle',price:12000000,saved:0,status:'wishlist',desired:'2027-01'});
