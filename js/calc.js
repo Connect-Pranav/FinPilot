@@ -373,6 +373,70 @@ var FPCalc = (function () {
     return { monthsBefore: n0, monthsAfter: n1, monthsSaved: n0 - n1, interestBefore: i0, interestAfter: i1, interestSaved: i0 - i1 };
   }
 
+
+  /* ---------- debt-free recovery plan (month-by-month, deterministic) ----------
+     in: {income, living, loanEmi, cards:[{id,name,balance,limit,apr,emi}], emergency, essential, months, defaultApr, minPct}
+     All money in paise. Card interest accrues monthly at APR/12; minimum due = max(minPct% of balance, ₹200).
+     Order each month: living costs → loan EMIs & card EMIs → card minimums → starter emergency fund (1 month)
+     → all extra to the most expensive card (highest APR, then highest utilisation) → once cards are clear:
+     emergency fund to 3 months, then investing. */
+  function recoveryPlan(inp) {
+    var months = inp.months || 12, defApr = inp.defaultApr || 42, minPct = inp.minPct || 5, i, m;
+    var cards = [], cardEmi = 0;
+    for (i = 0; i < inp.cards.length; i++) {
+      var c = inp.cards[i];
+      cards.push({ id: c.id, name: c.name, bal: Math.max(c.balance || 0, 0), limit: c.limit || 0, apr: c.apr || defApr, aprKnown: !!c.apr, emi: c.emi || 0, cleared: (c.balance || 0) <= 0 ? 0 : null, paidTotal: 0, interestTotal: 0 });
+      cardEmi += c.emi || 0;
+    }
+    var limitTotal = sum(cards, function (c) { return c.limit; });
+    var avail = inp.income - inp.living - inp.loanEmi - cardEmi;
+    var ef = inp.emergency || 0, starter = inp.essential, full = inp.essential * 3, invest = 0, rows = [], interestAll = 0;
+    var res = { available: avail, cardEmi: cardEmi, shortfall: false, rows: rows, cards: cards, milestones: {}, util30Month: null, cardFreeMonth: null, efStarterMonth: ef >= starter ? 0 : null, ef3Month: ef >= full ? 0 : null };
+    for (m = 1; m <= months; m++) {
+      var row = { month: m, pay: {}, interest: 0, toEmergency: 0, toInvest: 0, minimums: 0, extra: 0, target: null };
+      // interest accrues on last month's balance
+      for (i = 0; i < cards.length; i++) { var it = Math.round(cards[i].bal * cards[i].apr / 1200); cards[i].bal += it; cards[i].interestTotal += it; row.interest += it; }
+      interestAll += row.interest;
+      var left = avail;
+      // card EMIs (already-converted balances) are inside avail; minimum dues next
+      var mins = [], minSum = 0;
+      for (i = 0; i < cards.length; i++) { var mn = cards[i].bal > 0 ? Math.min(cards[i].bal, Math.max(Math.round(cards[i].bal * minPct / 100), 20000)) : 0; mins.push(mn); minSum += mn; }
+      if (left < minSum) { res.shortfall = true; var ratio = Math.max(left, 0) / (minSum || 1); for (i = 0; i < cards.length; i++) { mins[i] = Math.floor(mins[i] * ratio); } minSum = Math.max(left, 0); }
+      for (i = 0; i < cards.length; i++) { cards[i].bal -= mins[i]; cards[i].paidTotal += mins[i]; row.pay[cards[i].id] = mins[i]; }
+      row.minimums = minSum; left -= minSum;
+      // starter emergency fund: 20% of what's left until 1 month of essentials
+      if (left > 0 && ef < starter) { var e1 = Math.min(Math.round(left * 0.2), starter - ef); ef += e1; left -= e1; row.toEmergency += e1; if (ef >= starter && res.efStarterMonth === null) { res.efStarterMonth = m; } }
+      // avalanche: everything else to the costliest card, rolling over as cards clear
+      while (left > 0) {
+        var tgt = null;
+        for (i = 0; i < cards.length; i++) { if (cards[i].bal > 0 && (!tgt || cards[i].apr > tgt.apr || (cards[i].apr === tgt.apr && (cards[i].limit ? cards[i].bal / cards[i].limit : 1) > (tgt.limit ? tgt.bal / tgt.limit : 1)))) { tgt = cards[i]; } }
+        if (!tgt) { break; }
+        var x = Math.min(left, tgt.bal); tgt.bal -= x; tgt.paidTotal += x; row.pay[tgt.id] += x; row.extra += x; left -= x;
+        if (!row.target) { row.target = tgt.id; }
+      }
+      for (i = 0; i < cards.length; i++) { if (cards[i].bal <= 0 && cards[i].cleared === null) { cards[i].cleared = m; } }
+      // after cards: emergency to 3 months (60%), invest the rest
+      if (left > 0) { var e2 = ef < full ? Math.min(Math.round(left * 0.6), full - ef) : 0; ef += e2; left -= e2; row.toEmergency += e2; invest += left; row.toInvest = left; left = 0; }
+      if (ef >= full && res.ef3Month === null) { res.ef3Month = m; }
+      var debt = sum(cards, function (c) { return c.bal; });
+      row.cardDebt = debt; row.util = limitTotal ? debt / limitTotal * 100 : null; row.emergency = ef; row.invested = invest; row.interestToDate = interestAll;
+      if (res.util30Month === null && row.util !== null && row.util <= 30) { res.util30Month = m; }
+      if (res.cardFreeMonth === null && debt <= 0) { res.cardFreeMonth = m; }
+      rows.push(row);
+      if (m === 3 || m === 6 || m === 9) { res.milestones[m] = { cardDebt: debt, util: row.util, emergency: ef, invested: invest, interestToDate: interestAll, cleared: cards.filter(function (c) { return c.cleared !== null && c.cleared <= m; }).map(function (c) { return c.name; }) }; }
+    }
+    res.interestTotal = interestAll;
+    res.startDebt = sum(inp.cards, function (c) { return Math.max(c.balance || 0, 0); });
+    res.limitTotal = limitTotal;
+    return res;
+  }
+  // Paying only minimum dues — the baseline the plan is compared with.
+  function minimumOnly(cards, months, defaultApr, minPct) {
+    var bal = cards.map(function (c) { return { b: Math.max(c.balance || 0, 0), apr: c.apr || defaultApr || 42 }; }), interest = 0, m, i;
+    for (m = 1; m <= months; m++) { for (i = 0; i < bal.length; i++) { var it = Math.round(bal[i].b * bal[i].apr / 1200); interest += it; bal[i].b += it; bal[i].b -= Math.min(bal[i].b, Math.max(Math.round(bal[i].b * (minPct || 5) / 100), 20000)); } }
+    return { interest: interest, debt: sum(bal, function (x) { return x.b; }) };
+  }
+
   /* ---------- purchase scheduler ---------- */
   var PRIORITY_RANK = { essential: 0, important: 1, lifestyle: 2 };
   function normPriority(p) { return p === 'high' ? 'essential' : p === 'low' ? 'lifestyle' : p === 'medium' ? 'important' : (PRIORITY_RANK[p] !== undefined ? p : 'important'); }
@@ -477,7 +541,7 @@ var FPCalc = (function () {
     xirr: xirr, requiredMonthly: requiredMonthly, monthsToTarget: monthsToTarget, goalProjection: goalProjection,
     healthScore: healthScore, affordability: affordability, safeToSpend: safeToSpend, debtToIncome: debtToIncome,
     disposableIncome: disposableIncome, projectCash: projectCash, prepayment: prepayment, planPurchases: planPurchases,
-    normPriority: normPriority, monthIndex: monthIndex, TIMING_LABEL: TIMING_LABEL, longWeekends: longWeekends, parseAmount: parseAmount
+    normPriority: normPriority, monthIndex: monthIndex, TIMING_LABEL: TIMING_LABEL, recoveryPlan: recoveryPlan, minimumOnly: minimumOnly, longWeekends: longWeekends, parseAmount: parseAmount
   };
 })();
 if (typeof module !== 'undefined') { module.exports = FPCalc; }

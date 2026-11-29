@@ -53,7 +53,7 @@ function brainChart(c) {
 }
 var SPEECH = window.SpeechRecognition || window.webkitSpeechRecognition || null;
 function composer() {
-  var chips = [['Afford a laptop?', 'Can I afford a ₹1.2 lakh laptop in January?'], ['Safe to spend', 'How much money can I safely spend this month?'], ['Monthly saving', 'How much should I save every month?'],
+  var chips = [['3·6·9 month plan', 'How do I get out of debt in 3, 6 and 9 months? Where should I put my money?'], ['Afford a laptop?', 'Can I afford a ₹1.2 lakh laptop in January?'], ['Safe to spend', 'How much money can I safely spend this month?'], ['Monthly saving', 'How much should I save every month?'],
     ['Spending too much?', 'Am I spending too much?'], ['Clear loan early', 'Can I clear my loan early?'], ['In 6 months', 'How much money will I have after six months?'],
     ['Priorities', 'What should I prioritize this month?'], ['Expenses +₹10K', 'What happens if my monthly expenses increase by ₹10,000?'], ['Car next year', 'Can I purchase a car next year?']];
   var h = '<div class="composer"><div class="chips">', i;

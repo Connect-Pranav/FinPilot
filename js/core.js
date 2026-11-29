@@ -10,7 +10,7 @@ function defaults() {
     settings: {
       texture: true, intensity: 'normal', reduceMotion: false, density: 'comfortable',
       savingsTarget: 30, expectedReturn: 10, weekend: [0, 6], cashPeriod: 'monthly',
-      dash: ['health', 'overview', 'brain', 'purchase', 'events', 'cashflow', 'quick'], dashHidden: {},
+      dash: ['health', 'plan', 'overview', 'brain', 'purchase', 'events', 'cashflow', 'quick'], dashHidden: {},
       displayFormat: 'compact', deviceNotify: false,
       notify: { budget: true, purchase: true, sip: true, goal: true, leave: true, review: true },
       pinHash: null
@@ -43,7 +43,7 @@ var S = migrate(load());
 function migrate(st) {
   var d = st.settings.dash, i, map = { summary: 'overview', alerts: 'brain' }, out = [], seen = {};
   for (i = 0; i < d.length; i++) { var k = map[d[i]] || d[i]; if (!seen[k]) { seen[k] = 1; out.push(k); } }
-  var all = ['health', 'overview', 'brain', 'purchase', 'events', 'cashflow', 'quick'];
+  var all = ['health', 'plan', 'overview', 'brain', 'purchase', 'events', 'cashflow', 'quick'];
   for (i = 0; i < all.length; i++) { if (!seen[all[i]]) { out.splice(Math.min(i, out.length), 0, all[i]); seen[all[i]] = 1; } }
   st.settings.dash = out;
   for (i = 0; i < st.purchases.length; i++) {
@@ -70,7 +70,7 @@ function esc(s) { return String(s === null || s === undefined ? '' : s).replace(
 function today() { var d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
 function byId(list, id) { var i; for (i = 0; i < list.length; i++) { if (list[i].id === id) { return list[i]; } } return null; }
 function removeId(list, id) { var i; for (i = 0; i < list.length; i++) { if (list[i].id === id) { list.splice(i, 1); return; } } }
-function toPaise(v) { if (v === '' || v === null || v === undefined) { return null; } var n = parseFloat(String(v).replace(/[₹,\s]/g, '')); return isNaN(n) ? null : Math.round(n * 100); }
+function toPaise(v) { if (v === '' || v === null || v === undefined) { return null; } var n = parseAmountInput(v, 1); return n === null ? null : Math.round(n * 100); }
 function rupees(p) { return p === null || p === undefined ? '' : String(Math.round(p) / 100); }
 var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -231,11 +231,18 @@ function formVals(form) {
   // Amount fields: number × chosen unit (Hundred / Thousand / Lakh / Crore) → plain rupees, rounded to paise.
   for (var k in units) {
     if (units.hasOwnProperty(k) && o[k] !== undefined && String(o[k]).replace(/\s/g, '') !== '') {
-      var n = parseFloat(String(o[k]).replace(/,/g, ''));
-      o[k] = isNaN(n) ? '' : String(Math.round(n * units[k] * 100) / 100);
+      var n = parseAmountInput(o[k], units[k]);
+      o[k] = n === null ? 'invalid' : String(Math.round(n * 100) / 100);
     }
   }
   return o;
+}
+// Typed shorthand: 1.5L / 1.5 lakh = 1,50,000 · 5K = 5,000 · 5H = 500 · 2CR = 2,00,00,000. A typed suffix wins over the dropdown.
+var SUFFIX = { cr: 1e7, crore: 1e7, crores: 1e7, l: 1e5, lac: 1e5, lacs: 1e5, lakh: 1e5, lakhs: 1e5, k: 1e3, th: 1e3, thousand: 1e3, h: 100, hundred: 100 };
+function parseAmountInput(text, unit) {
+  var m = String(text || '').replace(/[₹,\s]/g, '').toLowerCase().match(/^(\d*\.?\d+)(cr|crores?|l|lacs?|lakhs?|k|th|thousand|h|hundred)?$/);
+  if (!m) { return null; }
+  return parseFloat(m[1]) * (m[2] ? SUFFIX[m[2]] : (unit || 1));
 }
 var UNITS = [[1, '₹'], [100, 'Hundred'], [1000, 'Thousand'], [100000, 'Lakh'], [10000000, 'Crore']];
 // Pick the unit that shows an existing amount most naturally (₹1,50,000 → 1.5 Lakh).
@@ -248,16 +255,17 @@ function amountFld(label, name, value, extra) {
   var has = value !== null && value !== undefined && value !== '' && !isNaN(+value), u = has ? bestUnit(value) : 1, i;
   var shown = has ? String(Math.round(+value / u * 10000) / 10000) : '';
   var h = '<label class="fld amtgrp"><span>' + label.replace(/\s*\(₹[^)]*\)/, '') + '</span><div class="amtrow">' +
-    '<input name="' + name + '" type="text" inputmode="decimal" autocomplete="off" placeholder="Amount" value="' + esc(shown) + '"' + (extra || '').replace(/\s(min|step)="[^"]*"/g, '') + '>' +
+    '<input name="' + name + '" type="text" autocomplete="off" autocapitalize="characters" placeholder="e.g. 1.5L, 5K" value="' + esc(shown) + '"' + (extra || '').replace(/\s(min|step)="[^"]*"/g, '') + '>' +
     '<select name="' + name + '__unit" aria-label="Unit">';
   for (i = 0; i < UNITS.length; i++) { h += '<option value="' + UNITS[i][0] + '"' + (UNITS[i][0] === u ? ' selected' : '') + '>' + UNITS[i][1] + '</option>'; }
   return h + '</select></div><small class="amtprev">' + amtPreview(shown, u) + '</small></label>';
 }
 function amtPreview(v, u) {
-  var n = parseFloat(String(v).replace(/,/g, ''));
-  if (isNaN(n)) { return ''; }
-  var p = Math.round(n * u * 100);
-  return '= ' + FPFormat.full(p, true) + (u > 1 || p >= 100000 ? '' : '');
+  if (!String(v || '').replace(/\s/g, '')) { return 'Type 1.5L · 5K · 5H · 2CR — or pick a unit'; }
+  var n = parseAmountInput(v, u);
+  if (n === null) { return '⚠ Use a number like 1.5L, 5K, 5H or 2CR'; }
+  var p = Math.round(n * 100);
+  return '= ' + FPFormat.full(p, true) + (p > 0 && p < 100000 ? '  ⚠ very small — did you mean K or L?' : '');
 }
 document.addEventListener('input', function (e) {
   var g = e.target && e.target.closest ? e.target.closest('.amtgrp') : null;
