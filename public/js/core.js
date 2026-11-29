@@ -10,13 +10,15 @@ function defaults() {
     settings: {
       texture: true, intensity: 'normal', reduceMotion: false, density: 'comfortable',
       savingsTarget: 30, expectedReturn: 10, weekend: [0, 6], cashPeriod: 'monthly',
-      dash: ['health', 'summary', 'cashflow', 'alerts', 'quick'], dashHidden: {},
+      dash: ['health', 'overview', 'brain', 'purchase', 'events', 'cashflow', 'quick'], dashHidden: {},
+      displayFormat: 'compact', deviceNotify: false,
       notify: { budget: true, purchase: true, sip: true, goal: true, leave: true, review: true },
       pinHash: null
     },
     income: [], expenses: [], budgets: {}, assets: [], liabilities: [], investments: [], sips: [], goals: [],
     purchases: [], leaveEnt: { year: new Date().getFullYear(), annual: 0, casual: 0, sick: 0, earned: 0, other: 0 },
-    leaves: [], holidays: [], trips: [], reminders: [], snapshots: {}, chat: []
+    leaves: [], holidays: [], trips: [], reminders: [], snapshots: {}, chat: [],
+    meta: { updatedAt: null }, brain: { threads: [], active: null }, insightState: { dismissed: {}, notified: {} }
   };
 }
 function merge(base, over) {
@@ -36,9 +38,28 @@ function load() {
   if (!raw) { return defaults(); }
   try { return merge(defaults(), JSON.parse(raw)); } catch (e2) { return defaults(); }
 }
-var S = load();
+var S = migrate(load());
+// Data migrations keep existing user data intact.
+function migrate(st) {
+  var d = st.settings.dash, i, map = { summary: 'overview', alerts: 'brain' }, out = [], seen = {};
+  for (i = 0; i < d.length; i++) { var k = map[d[i]] || d[i]; if (!seen[k]) { seen[k] = 1; out.push(k); } }
+  var all = ['health', 'overview', 'brain', 'purchase', 'events', 'cashflow', 'quick'];
+  for (i = 0; i < all.length; i++) { if (!seen[all[i]]) { out.splice(Math.min(i, out.length), 0, all[i]); seen[all[i]] = 1; } }
+  st.settings.dash = out;
+  for (i = 0; i < st.purchases.length; i++) {
+    var p = st.purchases[i];
+    p.priority = C.normPriority(p.priority);
+    if (!p.desired && p.date) { p.desired = p.date.slice(0, 7); }
+  }
+  if (st.chat && st.chat.length && !st.brain.threads.length) {
+    st.brain.threads.push({ id: 'legacy', title: 'Earlier chat', created: Date.now(), msgs: [], ctx: null }); st.chat = [];
+  }
+  if (!st.meta.updatedAt && (st.income.length || st.expenses.length)) { st.meta.updatedAt = Date.now(); }
+  return st;
+}
 var storageOK = true;
-function save() {
+function save(noTouch) {
+  if (!noTouch) { S.meta.updatedAt = Date.now(); }
   var s = JSON.stringify(S);
   try { window.localStorage.setItem(KEY, s); } catch (e) { storageOK = false; memStore = s; }
 }
@@ -54,26 +75,10 @@ function rupees(p) { return p === null || p === undefined ? '' : String(Math.rou
 var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-function groupIN(intStr) {
-  var last3 = intStr.slice(-3), rest = intStr.slice(0, -3);
-  if (!rest) { return last3; }
-  return rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + last3;
-}
-// full Indian format: ₹1,00,000 (paise shown only when non-zero and showPaise)
-function fmt(p, showPaise) {
-  if (p === null || p === undefined || isNaN(p)) { return '—'; }
-  var neg = p < 0, a = Math.abs(Math.round(p)), r = Math.floor(a / 100), ps = a % 100;
-  var s = '₹' + groupIN(String(r)) + (showPaise && ps ? '.' + (ps < 10 ? '0' : '') + ps : '');
-  return neg ? '−' + s : s;
-}
-// compact: ₹28.4 L, ₹1.2 Cr, ₹68 K
-function fmtC(p) {
-  if (p === null || p === undefined || isNaN(p)) { return '—'; }
-  var neg = p < 0, r = Math.abs(p) / 100, s;
-  function d(x) { var t = (Math.round(x * 10) / 10).toFixed(1); return t.slice(-2) === '.0' ? t.slice(0, -2) : t; }
-  if (r >= 1e7) { s = '₹' + d(r / 1e7) + ' Cr'; } else if (r >= 1e5) { s = '₹' + d(r / 1e5) + ' L'; } else if (r >= 1e3) { s = '₹' + d(r / 1e3) + ' K'; } else { s = '₹' + Math.round(r); }
-  return neg ? '−' + s : s;
-}
+// All money display goes through FPFormat (js/format.js). Values stay integer paise everywhere else.
+function fmt(p) { return FPFormat.display(p, S.settings.displayFormat); } // follows Display Format setting
+function fmtFull(p, showPaise) { return FPFormat.full(p, showPaise); }       // always ₹1,25,000
+function fmtC(p) { return FPFormat.compact(p); }                             // always ₹12.5L (tight spaces)
 function pct(x, dp) { return x === null || x === undefined || isNaN(x) ? '—' : x.toFixed(dp === undefined ? 0 : dp) + '%'; }
 function fdate(iso) { if (!iso) { return '—'; } var d = C.parseISO(iso); return d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear(); }
 function fdateShort(iso) { var d = C.parseISO(iso); return d.getDate() + ' ' + MONTHS[d.getMonth()]; }
@@ -110,6 +115,7 @@ var IC = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>',
   head: '<path d="M5 15v-3a7 7 0 0 1 14 0v3"/><rect x="4" y="14" width="4" height="6" rx="1.5"/><rect x="16" y="14" width="4" height="6" rx="1.5"/>',
   shirt: '<path d="M8 4l-4 3 2 3 2-1v11h8V9l2 1 2-3-4-3c-.5 1.5-2 2.5-4 2.5S8.5 5.5 8 4z"/>',
+  mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v3.5M9 20.5h6"/>',
   box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>'
 };
 function icon(name, color, size) {
@@ -164,6 +170,7 @@ function barChart(labels, series, h) {
   }
   var leg = '<div class="legend" style="margin-top:6px">';
   for (i = 0; i < series.length; i++) { leg += '<span><i style="background:' + series[i].color + '"></i>' + esc(series[i].name) + '</span>'; }
+  leg += '</div>';
   return '<div class="chart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Cash flow chart">' + chalkFilter() +
     '<line x1="0" y1="' + (H - pb) + '" x2="' + W + '" y2="' + (H - pb) + '" stroke="#343941" stroke-dasharray="3 4"/>' + out + '</svg>' + leg + '</div>';
 }
@@ -205,6 +212,7 @@ function openSheet(html, onMount) {
   var f = el.querySelector('input,select,textarea');
   if (f && f.getAttribute('autofocus') !== null) { f.focus(); }
   if (onMount) { onMount(el); }
+  revealAmounts(el);
 }
 function closeSheet() { if (sheetOpen && sheetOpen.parentNode) { sheetOpen.parentNode.removeChild(sheetOpen); } sheetOpen = null; }
 function toast(msg) {
@@ -235,3 +243,35 @@ function sel(label, name, options, value) {
 }
 function chk(label, name, on) { return '<label class="chk"><input type="checkbox" name="' + name + '"' + (on ? ' checked' : '') + '><span>' + label + '</span></label>'; }
 function sw(act, on, label) { return '<button class="sw' + (on ? ' on' : '') + '" data-act="' + act + '" role="switch" aria-checked="' + (on ? 'true' : 'false') + '" aria-label="' + esc(label) + '"></button>'; }
+
+/* ---------- tap / long-press a compact amount to see the full figure ---------- */
+var AMT_RX = /−?₹\d[\d,]*(?:\.\d+)?(?:K|L|Cr)/g;
+function revealAmounts(root) {
+  if (!root || !document.createTreeWalker) { return; }
+  var w = document.createTreeWalker(root, 4, null, false), nodes = [], n, i;
+  while ((n = w.nextNode())) {
+    var par = n.parentNode;
+    if (!par || par.namespaceURI === 'http://www.w3.org/2000/svg' || /^(OPTION|TEXTAREA|SCRIPT|STYLE)$/.test(par.nodeName) || (par.className && String(par.className).indexOf('amt') >= 0)) { continue; }
+    AMT_RX.lastIndex = 0;
+    if (AMT_RX.test(n.nodeValue)) { nodes.push(n); }
+  }
+  for (i = 0; i < nodes.length; i++) {
+    var t = nodes[i], frag = document.createDocumentFragment(), last = 0, m, txt = t.nodeValue;
+    AMT_RX.lastIndex = 0;
+    while ((m = AMT_RX.exec(txt)) !== null) {
+      var full = FPFormat.lookup(m[0]);
+      if (!full) { continue; }
+      frag.appendChild(document.createTextNode(txt.slice(last, m.index)));
+      var sp = document.createElement('span'); sp.className = 'amt'; sp.setAttribute('data-full', full); sp.setAttribute('aria-label', full); sp.textContent = m[0];
+      frag.appendChild(sp); last = m.index + m[0].length;
+    }
+    if (last) { frag.appendChild(document.createTextNode(txt.slice(last))); t.parentNode.replaceChild(frag, t); }
+  }
+}
+var pressTimer = null;
+document.addEventListener('touchstart', function (e) {
+  var a = e.target && e.target.closest ? e.target.closest('.amt') : null;
+  if (!a) { return; }
+  pressTimer = setTimeout(function () { toast(a.textContent + ' = ' + a.getAttribute('data-full')); pressTimer = 'fired'; }, 450);
+}, { passive: true });
+document.addEventListener('touchend', function () { if (pressTimer && pressTimer !== 'fired') { clearTimeout(pressTimer); } }, { passive: true });

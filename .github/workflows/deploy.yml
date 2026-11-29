@@ -25,7 +25,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - name: Unit tests (financial engine)
-        run: node tests/calc.test.js
+        run: |
+          node tests/format.test.js
+          node tests/calc.test.js
+          node tests/brain.test.js
       - uses: actions/configure-pages@v5
         with: { enablement: true }
       - uses: actions/upload-pages-artifact@v3

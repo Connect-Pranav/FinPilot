@@ -12,30 +12,8 @@ function labelOf(pairs, v) { var i; for (i = 0; i < pairs.length; i++) { if (pai
 
 /* ---------- derived metrics: single source for every screen ---------- */
 function metrics(ref) {
-  var d = ref || today();
-  var m = {};
-  m.inc = C.monthlyIncome(S.income, d);
-  m.exp = C.monthlyExpenses(S.expenses, d);
-  m.emi = C.totalEMI(S.liabilities);
-  m.surplus = C.monthlySurplus(m.inc, m.exp, m.emi);
-  m.rate = C.savingsRate(m.inc, m.surplus);
-  m.assets = C.totalAssets(S.assets, S.investments);
-  m.liab = C.totalLiabilities(S.liabilities);
-  m.nw = C.netWorth(m.assets, m.liab);
-  m.ef = C.emergencyFund(S.assets);
-  m.essential = C.essentialExpenses(S.expenses, d) + m.emi;
-  m.coverage = C.emergencyCoverage(m.ef, m.essential);
-  m.cardUtil = C.creditUtilisation(S.liabilities);
-  m.cardOut = 0; m.cardLimit = 0;
-  var i;
-  for (i = 0; i < S.liabilities.length; i++) { if (S.liabilities[i].kind === 'creditCard') { m.cardOut += S.liabilities[i].outstanding || 0; m.cardLimit += S.liabilities[i].limit || 0; } }
-  m.liquid = C.liquidAssets(S.assets);
-  m.goalContrib = 0;
-  for (i = 0; i < S.goals.length; i++) { m.goalContrib += S.goals[i].monthly || 0; }
-  for (i = 0; i < S.sips.length; i++) { m.goalContrib += S.sips[i].amount || 0; }
-  m.health = C.healthScore({ savingsRate: m.rate, coverage: m.coverage, emiToIncome: m.inc > 0 ? m.emi / m.inc * 100 : null, creditUtil: m.cardUtil, netWorth: m.nw, annualIncome: m.inc * 12 });
-  m.hasData = S.income.length + S.expenses.length + S.assets.length + S.liabilities.length + S.investments.length > 0;
-  return m;
+  // Single source of truth for every screen (see js/brain.js → buildData, which calls FPCalc).
+  return FPBrain.buildData(S, ref || today());
 }
 function affCtx(m) { return { income: m.inc, surplus: m.surplus, liquid: m.liquid, emergencyFund: m.ef, essentialMonthly: m.essential, cardOutstanding: m.cardOut, creditUtil: m.cardUtil, goalContrib: m.goalContrib }; }
 function snapshot(m) {
@@ -51,48 +29,27 @@ function nwChange(m) {
   var base = S.snapshots[keys[0]], diff = m.nw - base;
   var p = base !== 0 ? diff / Math.abs(base) * 100 : null;
   var lbl = keys[0].slice(5) === '01' ? 'YTD' : 'since ' + MONTHS[+keys[0].slice(5) - 1];
-  return { text: (diff >= 0 ? '↑ ' : '↓ ') + (p === null ? fmtC(Math.abs(diff)) : Math.abs(p).toFixed(1) + '%') + ' ' + lbl, cls: diff >= 0 ? 'pos' : 'neg' };
+  return { text: (diff >= 0 ? '↑ ' : '↓ ') + (p === null ? fmt(Math.abs(diff)) : Math.abs(p).toFixed(1) + '%') + ' ' + lbl, cls: diff >= 0 ? 'pos' : 'neg' };
 }
 function greeting() { var h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
 
 /* ---------- notifications (in-app) ---------- */
+var NOTIFY_MAP = { over: 'budget', near: 'budget', pur: 'purchase', due7: 'sip', goal: 'goal', monthly: 'review', unusual: 'budget', trend: 'budget', subs: 'budget' };
+function insightList(m) {
+  var all = FPBrain.insights(S, m, today()), out = [], i, n = S.settings.notify;
+  for (i = 0; i < all.length; i++) {
+    var x = all[i], cat = NOTIFY_MAP[x.id.split('-')[0]];
+    if (cat && n[cat] === false) { continue; }
+    if (S.insightState.dismissed[x.id]) { continue; }
+    out.push(x);
+  }
+  return out;
+}
+var LEVEL_IC = { important: 'alert', watch: 'chart', info: 'spark' };
+var LEVEL_COL = { important: '#FFB4A8', watch: '#F3C97A', info: '#C8DFF1' };
 function alertsList(m) {
-  var out = [], i, n = S.settings.notify, t = today(), by = C.expensesByCategory(S.expenses, t), k, u;
-  if (m.cardUtil !== null && m.cardUtil >= 30) { out.push({ ic: 'card', t: 'Card utilisation ' + pct(m.cardUtil), s: fmtC(m.cardOut) + ' of ' + fmtC(m.cardLimit) + ' limit used. Under 30% is healthier for your credit score.', act: 'go-liab' }); }
-  if (m.coverage !== null && m.coverage < 3) { out.push({ ic: 'alert', t: 'Emergency fund: ' + m.coverage.toFixed(1) + ' months', s: 'Covers essentials + EMIs. Aim for at least 3–6 months.', act: 'go-assets' }); }
-  if (n.budget) {
-    for (k in S.budgets) {
-      if (S.budgets.hasOwnProperty(k) && S.budgets[k] > 0) {
-        u = C.budgetUtilisation(by[k] || 0, S.budgets[k]);
-        if (u >= 80) { out.push({ ic: 'chart', t: k + ' budget ' + pct(u), s: fmt(by[k] || 0) + ' of ' + fmt(S.budgets[k]) + ' this month', act: 'go-exp' }); }
-      }
-    }
-  }
-  if (n.purchase) {
-    for (i = 0; i < S.purchases.length; i++) {
-      var p = S.purchases[i];
-      if (p.date && p.status !== 'purchased' && p.status !== 'cancelled') {
-        var dd = (C.parseISO(p.date) - t) / 864e5;
-        if (dd >= 0 && dd <= 14) { out.push({ ic: 'bag', t: p.name + ' planned for ' + fdateShort(p.date), s: 'Saved ' + fmt(p.saved || 0) + ' of ' + fmt(p.price), act: 'pur:' + p.id }); }
-      }
-    }
-  }
-  if (n.sip) {
-    for (i = 0; i < S.sips.length; i++) {
-      var sd = C.parseISO(S.sips[i].startDate).getDate(), diff = sd - t.getDate();
-      if (diff >= 0 && diff <= 3) { out.push({ ic: 'chart', t: 'SIP due ' + (diff === 0 ? 'today' : 'in ' + plural(diff, 'day')), s: S.sips[i].name + ' · ' + fmt(S.sips[i].amount), act: 'go-sip' }); }
-    }
-  }
-  if (n.goal && t.getDate() <= 5) {
-    for (i = 0; i < S.goals.length; i++) { if (S.goals[i].monthly > 0 && S.goals[i].current < S.goals[i].target) { out.push({ ic: 'target', t: 'Goal contribution: ' + S.goals[i].name, s: fmt(S.goals[i].monthly) + ' planned this month', act: 'go-goals' }); } }
-  }
-  if (n.leave) {
-    for (i = 0; i < S.leaves.length; i++) {
-      var ld = (C.parseISO(S.leaves[i].date) - t) / 864e5;
-      if (ld >= 0 && ld <= 7) { out.push({ ic: 'cal', t: 'Leave on ' + fdateShort(S.leaves[i].date), s: labelOf(LEAVE_T, S.leaves[i].type) + ' leave', act: 'go-planner' }); break; }
-    }
-  }
-  if (n.review && t.getDate() <= 3) { out.push({ ic: 'spark', t: 'Monthly financial review', s: 'New month — check budgets and update balances.', act: 'go-money' }); }
+  var all = insightList(m), out = [], i;
+  for (i = 0; i < all.length; i++) { if (all[i].level !== 'info') { out.push({ ic: LEVEL_IC[all[i].level], t: all[i].title, s: all[i].detail, act: all[i].act, id: all[i].id, level: all[i].level }); } }
   return out;
 }
 
@@ -131,29 +88,25 @@ function homeSection(id, m) {
   var i;
   if (id === 'health') {
     var ch = nwChange(m), hs = m.health;
-    return '<div class="card chalk c-pink"><div class="row sb"><div class="grow"><div class="lbl">Net Worth</div><div class="hero num" style="margin:4px 0">' + fmtC(m.nw) + '</div>' +
+    return '<div class="card chalk c-pink"><div class="row sb"><div class="grow"><div class="lbl">Net Worth</div><div class="hero num" style="margin:4px 0">' + fmt(m.nw) + '</div>' +
       '<div class="' + ch.cls + '" style="font-size:13px;font-weight:600">' + ch.text + '</div>' +
       (S.profile.creditScore ? '<div class="cap" style="margin-top:6px">CIBIL ' + S.profile.creditScore + (S.profile.creditAsOf ? ' · ' + fdateShort(S.profile.creditAsOf) : '') + '</div>' : '') +
       '</div>' + ring(hs.score, null, 'Financial<br>Health', hs.used && hs.used < 100 ? 'partial data' : '') + '</div></div>';
   }
-  if (id === 'summary') {
-    return '<div class="metrics">' +
-      '<div class="metric" style="border-color:rgba(200,228,217,var(--outline-a))"><div class="lbl">Income</div><div class="mid">' + fmtC(m.inc) + '</div></div>' +
-      '<div class="metric" style="border-color:rgba(246,213,194,var(--outline-a))"><div class="lbl">Spend + EMI</div><div class="mid">' + fmtC(m.exp + m.emi) + '</div></div>' +
-      '<div class="metric" style="border-color:rgba(217,203,239,var(--outline-a))"><div class="lbl">Surplus</div><div class="mid ' + (m.surplus < 0 ? 'neg' : '') + '">' + fmtC(m.surplus) + '</div></div></div>';
+  if (id === 'overview') {
+    var savings = m.ef; for (var gi = 0; gi < S.goals.length; gi++) { savings += S.goals[gi].current || 0; }
+    return '<div class="sec-t"><span>Financial Overview</span><span class="cap">' + MONTHS[today().getMonth()] + '</span></div><div class="metrics six">' +
+      metric('Income', m.inc, 'mint') + metric('Expenses', m.exp + m.emi, 'peach') + metric('Available', m.liquid, 'sky') +
+      metric('Savings', savings, 'lav') + metric('Debt', m.liab, 'pink') + metric('Net worth', m.nw, 'yellow') + '</div>';
   }
+  if (id === 'brain') { return brainCard(m); }
+  if (id === 'purchase') { return purchaseCard(m); }
+  if (id === 'events') { return eventsCard(); }
   if (id === 'cashflow') {
     var per = S.settings.cashPeriod, data = cashSeries(per);
     return '<div class="card"><div class="row sb" style="margin-bottom:8px"><h3 style="margin:0">Cash Flow</h3>' +
       '<div class="seg" style="margin:0;flex:none">' + [['weekly', 'Week'], ['monthly', '6M'], ['yearly', '12M']].map(function (p) { return '<button class="' + (per === p[0] ? 'on' : '') + '" data-act="cashper" data-v="' + p[0] + '" style="padding:5px 10px;min-height:28px;font-size:12px">' + p[1] + '</button>'; }).join('') + '</div></div>' +
       barChart(data.labels, data.series) + (data.note ? '<div class="note">' + data.note + '</div>' : '') + '</div>';
-  }
-  if (id === 'alerts') {
-    var al = alertsList(m);
-    if (!al.length) { return ''; }
-    var h = '<div class="card alert-card"><h3>Needs attention</h3>';
-    for (i = 0; i < Math.min(al.length, 3); i++) { h += '<div class="row" style="padding:6px 0;cursor:pointer" data-act="' + al[i].act + '">' + icon(al[i].ic, '#F3C97A') + '<div class="grow"><div style="font-weight:500">' + esc(al[i].t) + '</div><div class="cap">' + esc(al[i].s) + '</div></div>' + icon('chev', '#868B94', 18) + '</div>'; }
-    return h + '</div>';
   }
   if (id === 'quick') {
     var lb = leaveBalance(), invT = 0, active = 0, pend = 0;
@@ -163,8 +116,10 @@ function homeSection(id, m) {
     return '<div class="sec-t"><span>Quick access</span></div><div class="quick">' +
       qtile('cal', '#F6EACD', 'Leaves', lb.total ? plural(lb.remaining, 'day') : 'Set up', 'go-planner') +
       qtile('bag', '#EFC8DD', 'Purchases', plural(pend, 'item'), 'go-purchases') +
-      qtile('chart', '#C8DFF1', 'Investments', fmtC(invT), 'go-inv') +
-      qtile('target', '#D9CBEF', 'Goals', active + ' active', 'go-goals') + '</div>';
+      qtile('chart', '#C8DFF1', 'Investments', fmt(invT), 'go-inv') +
+      qtile('target', '#D9CBEF', 'Goals', active + ' active', 'go-goals') + '</div><div class="quick" style="margin-top:8px">' +
+      qtile('chart', '#C8E4D9', 'Budgets', budgetSummary(m), 'go-budgets') + qtile('card', '#F6D5C2', 'EMIs', fmt(m.emi) + '/mo', 'go-liab') +
+      qtile('book', '#F6EACD', 'Reports', MONTHS[today().getMonth()], 'go-reports') + qtile('spark', '#EFC8DD', 'Insights', insightList(m).length + ' new', 'go-insights') + '</div>' + freshness(m);
   }
   return '';
 }
@@ -204,11 +159,12 @@ function cashSeries(per) {
 
 /* ================= MONEY ================= */
 function screenMoney(m) {
-  var h = header('Money', 'money', '#C8DFF1') + segs('money', [['overview', 'Overview'], ['income', 'Income'], ['expenses', 'Spend'], ['assets', 'Assets'], ['liabilities', 'Debts'], ['activity', 'Activity']]);
+  var h = header('Money', 'money', '#C8DFF1') + segs('money', [['overview', 'Overview'], ['income', 'Income'], ['expenses', 'Spend'], ['budgets', 'Budgets'], ['liabilities', 'Debt & EMIs'], ['assets', 'Assets'], ['activity', 'Activity']]);
   var s = nav.seg.money;
   if (s === 'overview') { h += moneyOverview(m); }
   if (s === 'income') { h += moneyIncome(m); }
   if (s === 'expenses') { h += moneyExpenses(m); }
+  if (s === 'budgets') { h += moneyBudgets(m); }
   if (s === 'assets') { h += moneyAssets(m); }
   if (s === 'liabilities') { h += moneyLiabs(m); }
   if (s === 'activity') { h += moneyActivity(); }
@@ -225,11 +181,11 @@ function moneyOverview(m) {
   var by = C.expensesByCategory(S.expenses, today()), parts = catParts(by), i, h = '';
   var legend = '';
   for (i = 0; i < parts.length; i++) { legend += '<div class="row sb" style="padding:3px 0;font-size:14px"><span><span class="dot" style="display:inline-block;background:' + parts[i].c + ';margin-right:8px"></span>' + esc(parts[i].k) + '</span><span class="num">' + pct(parts[i].v / m.exp * 100) + '</span></div>'; }
-  h += '<div class="card"><div class="row" style="align-items:center">' + donut(parts, fmtC(m.exp), 'Spent · ' + MONTHS[today().getMonth()]) + '<div class="grow">' + (legend || '<div class="cap">No spending logged this month.</div>') + '</div></div></div>';
+  h += '<div class="card"><div class="row" style="align-items:center">' + donut(parts, fmt(m.exp), 'Spent · ' + MONTHS[today().getMonth()]) + '<div class="grow">' + (legend || '<div class="cap">No spending logged this month.</div>') + '</div></div></div>';
   var bt = 0, bs = 0, k; for (k in S.budgets) { if (S.budgets.hasOwnProperty(k)) { bt += S.budgets[k] || 0; bs += by[k] || 0; } }
   var bu = C.budgetUtilisation(bs, bt);
   h += '<div class="card c-mint tap" data-act="budgets"><div class="row sb"><h3>Monthly Budget</h3>' + (bu === null ? '<span class="pill o">Set budgets</span>' : '<span class="mid">' + pct(bu) + '</span>') + '</div>' +
-    '<div class="row sb" style="margin-bottom:8px"><span class="num">' + fmtC(bt ? bs : m.exp) + (bt ? ' / ' + fmtC(bt) : '') + '</span>' + (bu !== null && bu > 100 ? '<span class="warn" style="font-size:13px">Over by ' + fmtC(bs - bt) + '</span>' : bt ? '<span class="cap">budgeted categories</span>' : '') + '</div>' + bar(bu, bu > 100 ? 'var(--peach)' : 'var(--mint)') + '</div>';
+    '<div class="row sb" style="margin-bottom:8px"><span class="num">' + fmt(bt ? bs : m.exp) + (bt ? ' / ' + fmt(bt) : '') + '</span>' + (bu !== null && bu > 100 ? '<span class="warn" style="font-size:13px">Over by ' + fmt(bs - bt) + '</span>' : bt ? '<span class="cap">budgeted categories</span>' : '') + '</div>' + bar(bu, bu > 100 ? 'var(--peach)' : 'var(--mint)') + '</div>';
   h += '<div class="card"><div class="row sb"><h3>Savings Rate</h3><span class="pill o">Target ' + S.settings.savingsTarget + '%</span></div><div class="big ' + (m.rate !== null && m.rate < 0 ? 'neg' : '') + '" style="margin-bottom:8px">' + pct(m.rate) + '</div>' + bar(m.rate === null ? 0 : m.rate / S.settings.savingsTarget * 100, 'var(--lav)') +
     '<div class="note">Surplus after spending and EMIs ÷ income.' + (m.inc ? '' : ' Add income to calculate.') + '</div></div>';
   h += '<div class="card"><h3>Balance sheet</h3>' +
@@ -257,7 +213,7 @@ function moneyExpenses(m) {
     k = EXP_CATS[i];
     if (!by[k] && !S.budgets[k]) { continue; }
     var u = C.budgetUtilisation(by[k] || 0, S.budgets[k]);
-    rows += '<div style="padding:8px 0"><div class="row sb" style="font-size:14px"><span><span class="dot" style="display:inline-block;background:' + CAT_COLORS[k] + ';margin-right:8px"></span>' + k + '</span><span class="num">' + fmt(by[k] || 0) + (S.budgets[k] ? ' <span class="cap">/ ' + fmtC(S.budgets[k]) + '</span>' : '') + '</span></div>' +
+    rows += '<div style="padding:8px 0"><div class="row sb" style="font-size:14px"><span><span class="dot" style="display:inline-block;background:' + CAT_COLORS[k] + ';margin-right:8px"></span>' + k + '</span><span class="num">' + fmt(by[k] || 0) + (S.budgets[k] ? ' <span class="cap">/ ' + fmt(S.budgets[k]) + '</span>' : '') + '</span></div>' +
       (S.budgets[k] ? '<div style="margin-top:6px">' + bar(u, u > 100 ? 'var(--peach)' : CAT_COLORS[k]) + '</div>' : '') + '</div>';
   }
   h += '<div class="card"><div class="row sb"><h3 style="margin:0">' + monthLabel(t) + '</h3><button class="btn sm sec" data-act="budgets">Budgets</button></div>' + (rows || '<div class="cap" style="padding-top:8px">No spending this month yet.</div>') + '</div>';
@@ -275,7 +231,7 @@ function moneyExpenses(m) {
   return h + '</div>';
 }
 function moneyAssets(m) {
-  var h = '<div class="card c-sky"><div class="row sb"><div><div class="lbl">Assets incl. investments</div><div class="big">' + fmt(m.assets) + '</div></div><div style="text-align:right"><div class="lbl">Emergency fund</div><div class="mid">' + fmtC(m.ef) + '</div></div></div></div>';
+  var h = '<div class="card c-sky"><div class="row sb"><div><div class="lbl">Assets incl. investments</div><div class="big">' + fmt(m.assets) + '</div></div><div style="text-align:right"><div class="lbl">Emergency fund</div><div class="mid">' + fmt(m.ef) + '</div></div></div></div>';
   if (!S.assets.length) { return h + emptyState('No assets yet', 'Add bank balances, FDs, EPF, gold, property. Mark one as your emergency fund.', 'add-asset', 'Add asset'); }
   h += '<div class="list">';
   var i, a;
@@ -286,7 +242,7 @@ function moneyAssets(m) {
   return h + '</div><button class="btn ghost block" data-act="add-asset">+ Add asset</button><div class="note">Investments are tracked separately under Home → Investments and included in totals.</div>';
 }
 function moneyLiabs(m) {
-  var h = '<div class="card c-peach"><div class="row sb"><div><div class="lbl">Total outstanding</div><div class="big">' + fmt(m.liab) + '</div></div><div style="text-align:right"><div class="lbl">EMIs / month</div><div class="mid">' + fmtC(m.emi) + '</div></div></div>' +
+  var h = '<div class="card c-peach"><div class="row sb"><div><div class="lbl">Total outstanding</div><div class="big">' + fmt(m.liab) + '</div></div><div style="text-align:right"><div class="lbl">EMIs / month</div><div class="mid">' + fmt(m.emi) + '</div></div></div>' +
     (m.cardUtil !== null ? '<div style="margin-top:12px"><div class="row sb lbl"><span>Card utilisation</span><span class="num ' + (m.cardUtil >= 30 ? 'warn' : '') + '">' + pct(m.cardUtil, 1) + '</span></div><div style="margin-top:6px">' + bar(m.cardUtil, m.cardUtil >= 30 ? 'var(--peach)' : 'var(--mint)') + '</div></div>' : '') + '</div>';
   if (!S.liabilities.length) { return h + emptyState('No liabilities', 'Add cards and loans, or import your CIBIL file from Settings.', 'add-liab', 'Add liability'); }
   var sorted = S.liabilities.slice().sort(function (a, b) { return (b.outstanding || 0) - (a.outstanding || 0); }), i, l;
@@ -294,8 +250,8 @@ function moneyLiabs(m) {
   for (i = 0; i < sorted.length; i++) {
     l = sorted[i];
     var util = l.kind === 'creditCard' && l.limit ? l.outstanding / l.limit * 100 : null;
-    h += '<div class="li" data-act="liab" data-id="' + l.id + '" style="flex-wrap:wrap"><div class="chip-ic">' + icon(l.kind === 'creditCard' ? 'card' : 'bank', '#F6D5C2') + '</div><div class="grow"><div class="t trunc">' + esc(l.name) + '</div><div class="s">' + esc(labelOf(LIAB_T, l.kind)) + (l.ratePct ? ' · ' + l.ratePct + '%' : '') + (l.emi ? ' · EMI ' + fmtC(l.emi) : '') + '</div></div><div class="num">' + fmt(l.outstanding) + '</div>' +
-      (util !== null ? '<div style="flex-basis:100%;padding-left:50px">' + bar(util, util >= 30 ? 'var(--peach)' : 'var(--mint)') + '<div class="cap" style="margin-top:3px">' + pct(util) + ' of ' + fmtC(l.limit) + '</div></div>' : '') + '</div>';
+    h += '<div class="li" data-act="liab" data-id="' + l.id + '" style="flex-wrap:wrap"><div class="chip-ic">' + icon(l.kind === 'creditCard' ? 'card' : 'bank', '#F6D5C2') + '</div><div class="grow"><div class="t trunc">' + esc(l.name) + '</div><div class="s">' + esc(labelOf(LIAB_T, l.kind)) + (l.ratePct ? ' · ' + l.ratePct + '%' : '') + (l.emi ? ' · EMI ' + fmt(l.emi) : '') + '</div></div><div class="num">' + fmt(l.outstanding) + '</div>' +
+      (util !== null ? '<div style="flex-basis:100%;padding-left:50px">' + bar(util, util >= 30 ? 'var(--peach)' : 'var(--mint)') + '<div class="cap" style="margin-top:3px">' + pct(util) + ' of ' + fmt(l.limit) + '</div></div>' : '') + '</div>';
   }
   return h + '</div><button class="btn ghost block" data-act="add-liab">+ Add liability</button>';
 }
@@ -369,7 +325,7 @@ function plannerCal() {
   // upcoming
   var up = [], t = tISO, k;
   for (i = 0; i < S.holidays.length; i++) { if (S.holidays[i].date >= t) { up.push({ d: S.holidays[i].date, t: S.holidays[i].name, s: 'Holiday', c: 'var(--pink)' }); } }
-  for (i = 0; i < S.trips.length; i++) { if ((S.trips[i].end || S.trips[i].start) >= t) { up.push({ d: S.trips[i].start, t: S.trips[i].name, s: 'Trip' + (S.trips[i].budget ? ' · ' + fmtC(S.trips[i].budget) : ''), c: 'var(--sky)' }); } }
+  for (i = 0; i < S.trips.length; i++) { if ((S.trips[i].end || S.trips[i].start) >= t) { up.push({ d: S.trips[i].start, t: S.trips[i].name, s: 'Trip' + (S.trips[i].budget ? ' · ' + fmt(S.trips[i].budget) : ''), c: 'var(--sky)' }); } }
   for (i = 0; i < S.reminders.length; i++) { if (S.reminders[i].date >= t) { up.push({ d: S.reminders[i].date, t: S.reminders[i].text, s: 'Reminder', c: 'var(--yellow)' }); } }
   for (i = 0; i < S.leaves.length; i++) { if (S.leaves[i].date >= t) { up.push({ d: S.leaves[i].date, t: labelOf(LEAVE_T, S.leaves[i].type) + ' leave', s: S.leaves[i].note || 'Planned', c: 'var(--mint)' }); } }
   up.sort(function (a, b) { return a.d < b.d ? -1 : 1; });
@@ -418,63 +374,6 @@ function plannerIdeas() {
 }
 
 /* ================= PURCHASES ================= */
-var PUR_IC = { Electronics: 'laptop', Travel: 'plane', Home: 'sofa', Personal: 'shirt', Lifestyle: 'head', Vehicle: 'car', Education: 'book', Other: 'box' };
-function purTag(p, a) {
-  if (p.status === 'purchased') { return '<span class="pill o">Purchased</span>'; }
-  if (p.status === 'cancelled') { return '<span class="pill o">Cancelled</span>'; }
-  if (a.status === 'now') { return '<span class="pill" style="background:var(--mint)">Buy now</span>'; }
-  if (a.status === 'later' && a.months) { return '<span class="pill" style="background:var(--yellow)">Plan: ' + MONTHS[C.addMonths(today(), a.months).getMonth()] + '</span>'; }
-  if (a.status === 'delay') { return '<span class="pill" style="background:var(--lav)">Save first</span>'; }
-  if (a.status === 'risky') { return '<span class="pill" style="background:var(--peach)">Risky</span>'; }
-  return '<span class="pill o">Need info</span>';
-}
-function screenPurchases(m) {
-  var h = header('Purchases', 'bag', '#EFC8DD') + segs('purchases', [['wishlist', 'Wishlist'], ['plan', 'Plan'], ['history', 'History']], 'pink'), s = nav.seg.purchases, i, p, a, list = [];
-  var ctx = affCtx(m);
-  for (i = 0; i < S.purchases.length; i++) {
-    p = S.purchases[i];
-    var done = p.status === 'purchased' || p.status === 'cancelled';
-    if ((s === 'history') === done) { list.push(p); }
-  }
-  var prio = { high: 0, medium: 1, low: 2 };
-  list.sort(function (x, y) { return (prio[x.priority] || 1) - (prio[y.priority] || 1); });
-  if (s === 'plan') { return h + purchasePlan(list, ctx, m); }
-  if (!list.length) {
-    return h + (s === 'history' ? emptyState('Nothing here yet', 'Purchased and cancelled items move here.') : emptyState('Wishlist is empty', 'Add something you want to buy — FinPilot checks it against your surplus, emergency fund and debt.', 'add-purchase', 'Add purchase'));
-  }
-  for (i = 0; i < list.length; i++) {
-    p = list[i]; a = C.affordability(p, ctx);
-    var prog = p.price ? Math.min((p.saved || 0) / p.price * 100, 100) : 0;
-    h += '<div class="card tap c-mint" data-act="pur:' + p.id + '"><div class="row">' + '<div class="chip-ic" style="width:46px;height:46px">' + icon(PUR_IC[p.category] || 'box', '#C8DFF1', 28) + '</div>' +
-      '<div class="grow"><div class="row sb"><b class="trunc">' + esc(p.name) + '</b>' + purTag(p, a) + '</div><div class="mid" style="margin:2px 0 8px">' + fmt(p.price) + '</div>' +
-      '<div class="row">' + '<div class="grow">' + bar(prog, 'var(--pink)') + '</div><span class="cap num">' + Math.round(prog) + '%</span></div></div></div></div>';
-  }
-  if (s === 'wishlist') {
-    var top = null;
-    for (i = 0; i < list.length; i++) { if (list[i].priority === 'high' || !top) { top = list[i]; if (list[i].priority === 'high') { break; } } }
-    if (top) {
-      var ta = C.affordability(top, ctx);
-      h += '<div class="card c-pink tap" data-act="pur:' + top.id + '"><div class="row">' + icon('spark', '#EFC8DD') + '<b>Recommendation</b></div><div class="lbl" style="margin-top:6px">' + esc(top.name) + ': <b style="color:var(--text)">' + ta.label + '</b>. ' + esc(ta.reasons[0] || '') + '</div></div>';
-    }
-  }
-  return h;
-}
-function purchasePlan(list, ctx, m) {
-  var spare = Math.max(m.surplus - m.goalContrib, 0), alloc = 0, i, p, a, h = '';
-  h += '<div class="card c-pink"><div class="row sb"><div><div class="lbl">Spare surplus / month</div><div class="big">' + fmt(spare) + '</div></div><div style="text-align:right"><div class="lbl">Allocated</div><div class="mid" id="allocT"></div></div></div><div class="note">Surplus after goal and SIP contributions.</div></div>';
-  if (!list.length) { return h + emptyState('No active purchases', 'Add items to compare and prioritise them.', 'add-purchase', 'Add purchase'); }
-  h += '<div class="list">';
-  for (i = 0; i < list.length; i++) {
-    p = list[i]; a = C.affordability(p, ctx); alloc += a.monthly || 0;
-    var rem = Math.max(p.price - (p.saved || 0), 0);
-    var eta = a.status === 'now' ? 'Now' : a.months ? monthLabel(C.addMonths(today(), a.months)) : '—';
-    var late = p.date && a.months && C.toISO(C.addMonths(today(), a.months)) > p.date;
-    h += '<div class="li" data-act="pur:' + p.id + '"><div class="grow"><div class="t trunc">' + esc(p.name) + ' <span class="cap">· ' + esc(p.priority || 'medium') + '</span></div><div class="s">' + fmtC(rem) + ' to go · ' + (a.monthly ? fmtC(a.monthly) + '/mo' : '—') + '</div></div><div style="text-align:right"><div class="num">' + eta + '</div>' + (late ? '<div class="cap warn">after ' + fdateShort(p.date) + '</div>' : '') + '</div></div>';
-  }
-  h = h.replace('<div class="mid" id="allocT"></div>', '<div class="mid ' + (alloc > spare ? 'warn' : '') + '">' + fmt(alloc) + '</div>');
-  return h + '</div>' + (alloc > spare ? '<div class="note warn">Your planned monthly amounts exceed spare surplus — lower some or reprioritise.</div>' : '') + '<div class="note">Dates assume surplus stays stable. Items without a monthly amount use half of spare surplus each.</div>';
-}
-
 /* ================= INVESTMENTS & GOALS (pushed) ================= */
 function screenInvest(m) {
   var h = pushHeader('Investments') + segs('inv', [['portfolio', 'Portfolio'], ['sip', 'SIP'], ['goals', 'Goals'], ['tools', 'Calculators']]), s = nav.seg.inv, i;
@@ -482,7 +381,7 @@ function screenInvest(m) {
     var inv = 0, cur = 0, by = {};
     for (i = 0; i < S.investments.length; i++) { inv += S.investments[i].invested || 0; cur += S.investments[i].current || 0; by[S.investments[i].type] = (by[S.investments[i].type] || 0) + (S.investments[i].current || 0); }
     var ar = C.absoluteReturn(inv, cur);
-    h += '<div class="card c-sky"><div class="lbl">Current value</div><div class="hero">' + fmtC(cur) + '</div><div class="' + (ar === null ? 'cap' : ar >= 0 ? 'pos' : 'neg') + '" style="font-weight:600;font-size:13px">' + (ar === null ? 'Add investments to see returns' : (ar >= 0 ? '↑ ' : '↓ ') + pct(Math.abs(ar), 1) + ' · ' + fmt(cur - inv) + ' on ' + fmtC(inv) + ' invested') + '</div>';
+    h += '<div class="card c-sky"><div class="lbl">Current value</div><div class="hero">' + fmt(cur) + '</div><div class="' + (ar === null ? 'cap' : ar >= 0 ? 'pos' : 'neg') + '" style="font-weight:600;font-size:13px">' + (ar === null ? 'Add investments to see returns' : (ar >= 0 ? '↑ ' : '↓ ') + pct(Math.abs(ar), 1) + ' · ' + fmt(cur - inv) + ' on ' + fmt(inv) + ' invested') + '</div>';
     var k;
     h +='<div class="note">Values are what you enter — FinPilot does not fetch live market prices.</div></div>';
     var parts = [], ci = 0;
@@ -490,13 +389,13 @@ function screenInvest(m) {
     if (parts.length) {
       var lg = '';
       for (i = 0; i < parts.length; i++) { lg += '<div class="row sb" style="padding:3px 0;font-size:14px"><span><span class="dot" style="display:inline-block;background:' + parts[i].c + ';margin-right:8px"></span>' + esc(parts[i].k) + '</span><span class="num">' + pct(parts[i].v / cur * 100) + '</span></div>'; }
-      h += '<div class="card"><h3>Allocation</h3><div class="row">' + donut(parts, fmtC(cur), 'Portfolio') + '<div class="grow">' + lg + '</div></div></div>';
+      h += '<div class="card"><h3>Allocation</h3><div class="row">' + donut(parts, fmt(cur), 'Portfolio') + '<div class="grow">' + lg + '</div></div></div>';
     }
     if (!S.investments.length) { return h + emptyState('No investments yet', 'Track mutual funds, stocks, FDs, PPF, EPF, NPS and gold manually.', 'add-inv', 'Add investment'); }
     h += '<div class="list">';
     for (i = 0; i < S.investments.length; i++) {
       var v = S.investments[i], r = C.absoluteReturn(v.invested, v.current);
-      h += '<div class="li" data-act="edit-inv" data-id="' + v.id + '"><div class="grow"><div class="t trunc">' + esc(v.name) + '</div><div class="s">' + esc(v.type) + ' · invested ' + fmtC(v.invested) + '</div></div><div style="text-align:right"><div class="num">' + fmt(v.current) + '</div><div class="cap ' + (r !== null && r >= 0 ? 'pos' : 'neg') + '">' + (r === null ? '' : (r >= 0 ? '+' : '') + pct(r, 1)) + '</div></div></div>';
+      h += '<div class="li" data-act="edit-inv" data-id="' + v.id + '"><div class="grow"><div class="t trunc">' + esc(v.name) + '</div><div class="s">' + esc(v.type) + ' · invested ' + fmt(v.invested) + '</div></div><div style="text-align:right"><div class="num">' + fmt(v.current) + '</div><div class="cap ' + (r !== null && r >= 0 ? 'pos' : 'neg') + '">' + (r === null ? '' : (r >= 0 ? '+' : '') + pct(r, 1)) + '</div></div></div>';
     }
     return h + '</div><button class="btn ghost block" data-act="add-inv">+ Add investment</button>';
   }
@@ -507,9 +406,9 @@ function screenInvest(m) {
     for (i = 0; i < S.sips.length; i++) {
       var sp = S.sips[i], mo = Math.max(C.monthsBetween(C.parseISO(sp.startDate), today()) + 1, 0), g = sp.goalId ? byId(S.goals, sp.goalId) : null;
       h += '<div class="card tap" data-act="edit-sip" data-id="' + sp.id + '"><div class="row sb"><b>' + esc(sp.name) + '</b><span class="mid">' + fmt(sp.amount) + '<span class="cap">/mo</span></span></div>' +
-        '<div class="cap">Since ' + fdate(sp.startDate) + ' · ~' + fmtC(sp.amount * mo) + ' contributed' + (g ? ' · for ' + esc(g.name) : '') + '</div>' +
-        '<div class="kv" style="margin-top:8px"><span>Est. value in 5 yrs @' + sp.ratePct + '%</span><span>' + fmtC(C.sipFutureValue(sp.amount, sp.ratePct, 60)) + '</span></div>' +
-        '<div class="kv"><span>Est. value in 10 yrs @' + sp.ratePct + '%</span><span>' + fmtC(C.sipFutureValue(sp.amount, sp.ratePct, 120)) + '</span></div></div>';
+        '<div class="cap">Since ' + fdate(sp.startDate) + ' · ~' + fmt(sp.amount * mo) + ' contributed' + (g ? ' · for ' + esc(g.name) : '') + '</div>' +
+        '<div class="kv" style="margin-top:8px"><span>Est. value in 5 yrs @' + sp.ratePct + '%</span><span>' + fmt(C.sipFutureValue(sp.amount, sp.ratePct, 60)) + '</span></div>' +
+        '<div class="kv"><span>Est. value in 10 yrs @' + sp.ratePct + '%</span><span>' + fmt(C.sipFutureValue(sp.amount, sp.ratePct, 120)) + '</span></div></div>';
     }
     return h + '<button class="btn ghost block" data-act="add-sip">+ Add SIP</button><div class="note">Projections are estimates using your assumed return, not guaranteed.</div>';
   }
@@ -522,12 +421,12 @@ function goalsList() {
   for (i = 0; i < S.goals.length; i++) {
     var g = S.goals[i], pr = C.goalProgress(g.current, g.target), pj = C.goalProjection(g, today(), g.ratePct || 0);
     h += '<div class="card tap c-pink" data-act="edit-goal" data-id="' + g.id + '"><div class="row">' + icon('target', '#EFC8DD', 30) + '<div class="grow"><div class="row sb"><b>' + esc(g.name) + '</b><span class="mid">' + pct(pr) + '</span></div>' +
-      '<div class="cap num">' + fmtC(g.current) + ' / ' + fmtC(g.target) + (g.targetDate ? ' · by ' + fdateShort(g.targetDate) + ' ' + g.targetDate.slice(0, 4) : '') + '</div></div></div>' +
+      '<div class="cap num">' + fmt(g.current) + ' / ' + fmt(g.target) + (g.targetDate ? ' · by ' + fdateShort(g.targetDate) + ' ' + g.targetDate.slice(0, 4) : '') + '</div></div></div>' +
       '<div style="margin:10px 0 6px">' + bar(pr, 'var(--pink)') + '</div>' +
       (pj.required !== null ? '<div class="kv"><span>Needed per month</span><span>' + fmt(pj.required) + '</span></div>' : '') +
       '<div class="kv"><span>You plan</span><span>' + fmt(g.monthly || 0) + '/mo</span></div>' +
-      (g.targetDate ? '<div class="kv"><span>Projected by target date</span><span>' + fmtC(pj.projected) + '</span></div>' : '') +
-      (pj.shortfall > 0 && g.targetDate ? '<div class="kv"><span>Shortfall</span><span class="warn">' + fmtC(pj.shortfall) + '</span></div>' : '') +
+      (g.targetDate ? '<div class="kv"><span>Projected by target date</span><span>' + fmt(pj.projected) + '</span></div>' : '') +
+      (pj.shortfall > 0 && g.targetDate ? '<div class="kv"><span>Shortfall</span><span class="warn">' + fmt(pj.shortfall) + '</span></div>' : '') +
       '<div class="kv"><span>Expected completion</span><span>' + (pj.eta === null ? 'Set a monthly amount' : pj.eta === 0 ? 'Reached' : monthLabel(C.addMonths(today(), pj.eta))) + '</span></div></div>';
   }
   return h + '<button class="btn ghost block" data-act="add-goal">+ Add goal</button><div class="note">Projections use each goal’s assumed return (0% if not set). Estimates, not guarantees.</div>';

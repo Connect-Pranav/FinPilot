@@ -92,5 +92,74 @@ t('parse amounts', function () {
   assert.strictEqual(C.parseAmount('1 cr goal'), 1000000000);
   assert.strictEqual(C.parseAmount('nothing'), null);
 });
+
+// ---- purchase scheduler ----
+var start = new Date(2026, 10, 29);
+function ctx(o) { var c = { income: 100000 * L, surplus: 40000 * L, commitments: 10000 * L, liquid: 0, emergencyFund: 300000 * L, essentialMonthly: 50000 * L, cardOutstanding: 0, creditUtil: 0 }; for (var k in o) { c[k] = o[k]; } return c; }
+t('plan: affordable today with buffer', function () {
+  var r = C.planPurchases([{ id: 'a', price: 50000 * L, priority: 'important' }], ctx({ liquid: 200000 * L }), start);
+  assert.strictEqual(r.plans.a.recommendedMonth, 0); assert.strictEqual(r.plans.a.timing, 'buy_now'); assert.ok(r.plans.a.affordableToday);
+});
+t('plan: thin buffer -> this month', function () {
+  var r = C.planPurchases([{ id: 'a', price: 50000 * L }], ctx({ liquid: 60000 * L }), start);
+  assert.strictEqual(r.plans.a.timing, 'this_month');
+});
+t('plan: iPhone 1.2L, 30k free/month -> 4 months, misses Jan 2027', function () {
+  var r = C.planPurchases([{ id: 'p', price: 120000 * L, priority: 'lifestyle', desired: '2027-01' }], ctx({}), start);
+  var p = r.plans.p;
+  assert.strictEqual(p.recommendedMonth, 4); assert.strictEqual(p.timing, 'save_6'); assert.strictEqual(p.byDesired, false);
+  assert.strictEqual(p.desiredMonth, 2); assert.strictEqual(p.requiredMonthly, 60000 * L); assert.strictEqual(p.shortfallAtDesired, 60000 * L);
+});
+t('plan: desired date met', function () {
+  var r = C.planPurchases([{ id: 'p', price: 60000 * L, desired: '2027-03' }], ctx({}), start);
+  assert.strictEqual(r.plans.p.recommendedMonth, 2); assert.strictEqual(r.plans.p.byDesired, true);
+});
+t('plan: multiple purchases queue by priority', function () {
+  var r = C.planPurchases([
+    { id: 'phone', price: 120000 * L, priority: 'lifestyle', desired: '2027-01' },
+    { id: 'laptop', price: 80000 * L, priority: 'important', desired: '2026-12' },
+    { id: 'trip', price: 60000 * L, priority: 'lifestyle', desired: '2027-03' }], ctx({}), start);
+  assert.deepStrictEqual(r.order, ['laptop', 'phone', 'trip']);
+  assert.strictEqual(r.plans.laptop.recommendedMonth, 3);  // 80k / 30k
+  assert.strictEqual(r.plans.phone.recommendedMonth, 7);   // 200k cumulative
+  assert.strictEqual(r.plans.trip.recommendedMonth, 9);    // 260k cumulative
+});
+t('plan: emergency reserve gets half until 3 months', function () {
+  var r = C.planPurchases([{ id: 'a', price: 30000 * L }], ctx({ emergencyFund: 120000 * L }), start); // gap 30k
+  assert.strictEqual(r.reserveGap, 30000 * L);
+  assert.strictEqual(r.plans.a.recommendedMonth, 2); // m1: 15k, m2: 15k+30k=45k
+});
+t('plan: liquid tops up reserve first', function () {
+  var r = C.planPurchases([{ id: 'a', price: 10000 * L }], ctx({ emergencyFund: 120000 * L, liquid: 40000 * L }), start);
+  assert.strictEqual(r.reserveGap, 0); assert.strictEqual(r.fundNow, 10000 * L); assert.strictEqual(r.plans.a.recommendedMonth, 0);
+});
+t('plan: lifestyle + revolving card debt -> postpone/avoid', function () {
+  var r = C.planPurchases([{ id: 'a', price: 20000 * L, priority: 'lifestyle' }], ctx({ liquid: 200000 * L, cardOutstanding: 700000 * L, creditUtil: 76 }), start);
+  assert.strictEqual(r.plans.a.timing, 'postpone');
+  var r2 = C.planPurchases([{ id: 'e', price: 20000 * L, priority: 'essential' }], ctx({ liquid: 200000 * L, cardOutstanding: 700000 * L, creditUtil: 76 }), start);
+  assert.strictEqual(r2.plans.e.timing, 'buy_now');
+});
+t('plan: no surplus -> avoid; missing income -> incomplete', function () {
+  assert.strictEqual(C.planPurchases([{ id: 'a', price: 10000 * L }], ctx({ surplus: 5000 * L }), start).plans.a.timing, 'avoid');
+  assert.strictEqual(C.planPurchases([{ id: 'a', price: 10000 * L }], ctx({ income: 0 }), start).plans.a.timing, 'incomplete');
+});
+t('plan: legacy priorities map', function () { assert.strictEqual(C.normPriority('high'), 'essential'); assert.strictEqual(C.normPriority('low'), 'lifestyle'); });
+t('plan: changing income changes date', function () {
+  var a = C.planPurchases([{ id: 'x', price: 120000 * L }], ctx({}), start).plans.x.recommendedMonth;
+  var b = C.planPurchases([{ id: 'x', price: 120000 * L }], ctx({ surplus: 70000 * L }), start).plans.x.recommendedMonth;
+  assert.ok(b < a); assert.strictEqual(b, 2);
+});
+t('safe to spend', function () {
+  var s = C.safeToSpend({ income: 100000, fixed: 40000, emi: 10000, commitments: 10000, variableSpent: 15000, reserveGap: 24000 });
+  assert.strictEqual(s.amount, 23000); assert.strictEqual(s.reserveTopUp, 2000);
+  assert.strictEqual(C.safeToSpend({ income: 0 }), null);
+});
+t('projection 6 months', function () { var p = C.projectCash(100, 50, 10, 6); assert.strictEqual(p[6].spendable, 340); assert.strictEqual(p[6].committed, 60); });
+t('debt to income', function () { near(C.debtToIncome(14596, 180000), 8.109, 0.01); assert.strictEqual(C.debtToIncome(1, 0), null); });
+t('prepayment saves months and interest', function () {
+  var r = C.prepayment(250000 * L, 14, 11634 * L, 5000 * L, 0);
+  assert.ok(r.monthsSaved > 0 && r.interestSaved > 0); assert.strictEqual(r.monthsBefore, 25);
+  assert.strictEqual(C.prepayment(100, 12, 0, 0, 0), null);
+});
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

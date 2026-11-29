@@ -178,3 +178,29 @@ body.reduce *,body.reduce *:before,body.reduce *:after{animation:none!important;
 @media (max-width:360px){.hero{font-size:30px}.metric .mid{font-size:15px}.ring-wrap{width:92px;height:92px}}
 :focus-visible{outline:2px solid var(--sky);outline-offset:2px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+/* v2: Financial Brain, planner, reports */
+.metrics.six{grid-template-columns:repeat(3,1fr)}
+.metrics.six .metric{padding:9px 10px}
+.amt{text-decoration:underline dotted rgba(185,188,194,.45);text-underline-offset:3px;cursor:help}
+.fresh{font-size:11.5px;color:var(--text3);margin:14px 2px 4px;line-height:1.5}
+.fresh .warn{color:var(--amber)}
+.conf{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--divider);white-space:nowrap}
+.conf-high{color:var(--mint);border-color:rgba(200,228,217,.45)}.conf-medium{color:var(--amber);border-color:rgba(243,201,122,.45)}.conf-low{color:var(--alert);border-color:rgba(255,180,168,.45)}
+details.ctxp{background:var(--card);border:1px solid rgba(217,203,239,.25);border-radius:14px;padding:8px 12px;margin-bottom:12px}
+details.ctxp summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:center;min-height:28px}
+details.ctxp summary::-webkit-details-marker{display:none}
+details.ctxp[open] summary{margin-bottom:6px}
+.reco-line{font-weight:600;font-size:15.5px;color:var(--text)}
+.msg.ai .chart{margin:8px 0 2px}
+table.tl{width:100%;border-collapse:collapse;font-size:13px}
+table.tl th{color:var(--text3);font-weight:500;text-align:left;padding:4px 6px 8px}
+table.tl td{padding:9px 6px;border-top:1px solid rgba(52,57,65,.7)}
+table.tl tr[data-act]{cursor:pointer}
+table.tl th:nth-child(2),table.tl td:nth-child(2){text-align:right}
+.ev{margin-top:6px;font-size:12px;color:var(--text3);border-left:2px solid var(--divider);padding-left:8px}
+ul.recs{margin:4px 0 0;padding-left:18px}ul.recs li{margin:4px 0;color:var(--text2);font-size:14px}
+.row.tap{cursor:pointer}
+@media (max-width:360px){.metrics.six .mid{font-size:14px}table.tl{font-size:12px}}
+body.fullfmt .metric .mid{font-size:14.5px}
+body.fullfmt .hero{font-size:30px}
+body.fullfmt .qt span{font-size:10.5px}
