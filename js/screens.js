@@ -217,7 +217,7 @@ function moneyExpenses(m) {
     rows += '<div style="padding:8px 0"><div class="row sb" style="font-size:14px"><span><span class="dot" style="display:inline-block;background:' + CAT_COLORS[k] + ';margin-right:8px"></span>' + k + '</span><span class="num">' + fmt(by[k] || 0) + (S.budgets[k] ? ' <span class="cap">/ ' + fmt(S.budgets[k]) + '</span>' : '') + '</span></div>' +
       (S.budgets[k] ? '<div style="margin-top:6px">' + bar(u, u > 100 ? 'var(--peach)' : CAT_COLORS[k]) + '</div>' : '') + '</div>';
   }
-  h += '<div class="card"><div class="row sb"><h3 style="margin:0">' + monthLabel(t) + '</h3><button class="btn sm sec" data-act="budgets">Budgets</button></div>' + (rows || '<div class="cap" style="padding-top:8px">No spending this month yet.</div>') + '</div>';
+  h += '<div class="card"><div class="row sb"><h3 style="margin:0">' + monthLabel(t) + '</h3><span class="row" style="gap:6px"><button class="btn sm sec" data-act="stmt-import">Import statement</button><button class="btn sm sec" data-act="budgets">Budgets</button></span></div>' + (rows || '<div class="cap" style="padding-top:8px">No spending this month yet.</div>') + '</div>';
   // 6-month trend
   var labels = [], vals = [];
   for (i = 5; i >= 0; i--) { var d = C.addMonths(new Date(t.getFullYear(), t.getMonth(), 1), -i); labels.push(MONTHS[d.getMonth()]); vals.push(C.monthlyExpenses(S.expenses, d)); }
@@ -261,9 +261,10 @@ function moneyActivity() {
   var all = [], i;
   for (i = 0; i < S.expenses.length; i++) { all.push({ d: S.expenses[i].date, t: S.expenses[i].note || S.expenses[i].category, s: S.expenses[i].category + (S.expenses[i].recurring === 'monthly' ? ' · recurring' : ''), a: -S.expenses[i].amount, act: 'edit-expense', id: S.expenses[i].id }); }
   for (i = 0; i < S.income.length; i++) { all.push({ d: S.income[i].date, t: S.income[i].name || S.income[i].source, s: S.income[i].source + ' · ' + S.income[i].frequency, a: S.income[i].amount, act: 'edit-income', id: S.income[i].id }); }
-  if (!all.length) { return emptyState('No activity', 'Income and expenses you add show up here.', 'add-expense', 'Add expense'); }
+  var imp = '<div class="card c-sky tap" data-act="stmt-import"><div class="row">' + icon('bank', '#C8DFF1') + '<div class="grow"><b>Import bank statement</b><div class="cap">CSV or PDF from net banking. Read on this device, auto-categorised, duplicates skipped.</div></div>' + icon('chev', '#868B94', 18) + '</div></div>';
+  if (!all.length) { return imp + emptyState('No activity', 'Import a statement or add income and expenses.', 'add-expense', 'Add expense'); }
   all.sort(function (a, b) { return a.d < b.d ? 1 : -1; });
-  var h = '<div class="list">';
+  var h = imp + '<div class="list">';
   for (i = 0; i < Math.min(all.length, 60); i++) {
     h += '<div class="li" data-act="' + all[i].act + '" data-id="' + all[i].id + '"><div class="grow"><div class="t trunc">' + esc(all[i].t) + '</div><div class="s">' + fdate(all[i].d) + ' · ' + esc(all[i].s) + '</div></div><div class="num ' + (all[i].a > 0 ? 'pos' : '') + '">' + (all[i].a > 0 ? '+' : '') + fmt(all[i].a) + '</div></div>';
   }

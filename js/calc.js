@@ -53,6 +53,8 @@ var FPCalc = (function () {
   function expenseAppliesTo(e, mk) {
     var em = e.date ? e.date.slice(0, 7) : null;
     if (!em) { return false; }
+    // Monthly estimates step aside for months covered by imported bank-statement actuals.
+    if (e.skip && e.skip.indexOf(mk) >= 0) { return false; }
     if (e.recurring === 'monthly') { return em <= mk; }
     return em === mk;
   }

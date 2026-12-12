@@ -235,7 +235,9 @@ function screenSettings() {
   h += '</div><div class="sec-t"><span>Security & data</span></div><div class="list">' +
     '<div class="toggle"><span>App lock (PIN)</span>' + sw('pin', !!st.pinHash, 'App lock') + '</div>' +
     '<div class="li" data-act="import"><div class="grow"><div class="t">Import CIBIL report or backup</div><div class="s">CIBIL PDF (read on this phone) or FinPilot backup (.json)</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
+    '<div class="li" data-act="stmt-import"><div class="grow"><div class="t">Import bank statement</div><div class="s">CSV or PDF · auto-categorised on this device</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
     '<div class="li" data-act="export"><div class="grow"><div class="t">Export backup</div><div class="s">Download all data as JSON</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
+    '<div class="li" data-act="enc-export"><div class="grow"><div class="t">Encrypted backup</div><div class="s">Passphrase-locked file (AES-256). Safe to keep in email or Drive</div></div>' + icon('chev', '#868B94', 18) + '</div>' +
     '<div class="li" data-act="wipe"><div class="grow"><div class="t neg">Delete all data</div></div></div></div>' +
     '<div class="sec-t"><span>Privacy</span></div><div class="card"><div class="lbl">All data stays in this browser on this device (local storage). Nothing is sent to a server, the Financial Brain runs on-device, and there are no bank integrations — FinPilot never moves money, pays, invests or borrows. Clearing Safari website data deletes it — export a backup regularly.</div></div>' +
     '<div class="card"><b>FinPilot</b> <span class="cap">web v2.0 · Financial Brain · Pastel Rainbow Blackboard</span><div class="note">For information only — not investment, tax or legal advice. Projections are estimates.</div></div><input type="file" id="fileIn" accept=".pdf,application/pdf,.json,application/json" style="display:none">';
@@ -289,7 +291,9 @@ function pickFile() {
     var r = new FileReader();
     r.onload = function () {
       var msg = null;
-      try { msg = importData(JSON.parse(r.result)); } catch (e) { msg = null; }
+      var o = null; try { o = JSON.parse(r.result); } catch (e0) { o = null; }
+      if (o && o.format === 'finpilot-enc-v1') { encImportPrompt(o); return; }
+      try { msg = importData(o); } catch (e) { msg = null; }
       toast(msg || 'That file isn’t a FinPilot backup or import file.');
       render();
     };
