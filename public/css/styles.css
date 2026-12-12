@@ -226,3 +226,8 @@ ol.steps li span.amt{display:inline;margin:0;font-size:inherit;color:inherit}
 .li[data-act^="edit-"]::after{content:'✎';color:var(--text3);font-size:13px;margin-left:2px}
 .pen{font-size:14px;color:var(--text3);vertical-align:middle}
 .greet h2.tap{cursor:pointer}
+
+/* statement import review */
+.sg{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center}
+.sg .chk{padding:0;min-height:44px}
+.sg select{grid-column:2/4;background:var(--bb);border:1px solid var(--divider);border-radius:10px;padding:8px 10px;min-height:40px;font-size:16px;width:100%}

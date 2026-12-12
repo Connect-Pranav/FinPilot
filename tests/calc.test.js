@@ -174,5 +174,11 @@ t('prepayment saves months and interest', function () {
   t('recovery: shortfall flagged', function () { assert.ok(s.shortfall || s.available <= 0); });
 })();
 
+t('monthly estimate skipped for months covered by statement actuals', function () {
+  var ex = [{ amount: 18000 * L, category: 'Food', date: '2026-01-01', recurring: 'monthly', skip: ['2026-10'] }, { amount: 9500 * L, category: 'Food', date: '2026-10-14', recurring: 'none', source: 'statement' }];
+  assert.strictEqual(C.monthlyExpenses(ex, new Date(2026, 9, 20)), 9500 * L);
+  assert.strictEqual(C.monthlyExpenses(ex, new Date(2026, 10, 20)), 18000 * L);
+  assert.strictEqual(C.expensesByCategory(ex, new Date(2026, 9, 1)).Food, 9500 * L);
+});
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);
